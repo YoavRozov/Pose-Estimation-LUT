@@ -2,7 +2,7 @@ import cv2
 import matplotlib.pyplot as plt
 import numpy as np
 
-from ..extra_logic.math_helper import compute_extrinsics_cv2
+from extra_logic.math_helper import compute_extrinsics_cv2
 
 
 def plot_field_layout(tags: dict, field_bounds: dict):

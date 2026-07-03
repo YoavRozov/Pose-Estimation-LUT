@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import warp as wp
 
-from ..data_objects.apriltag import AprilTag
+from data_objects.apriltag import AprilTag
 
 
 # ---------- independent numpy quaternion math (deliberately NOT reusing wp functions) ----------
@@ -191,7 +191,7 @@ def run_single_pose_check(tag: "AprilTag", cam_to_robot: wp.transform, cam_cfg: 
                           sample_pose: tuple) -> np.ndarray:
     """Launches the real sweep_tag_corners kernel for a single pose, so the
     cross-check validates the actual production kernel, not a re-implementation."""
-    from table_generator.vector_vision.vector_vision.generator_kernel import sweep_tag_corners  # avoid circular import at module load
+    from generator_kernel import sweep_tag_corners  # avoid circular import at module load
 
     x, y, theta = sample_pose
     xs = wp.array([x], dtype=wp.float32)

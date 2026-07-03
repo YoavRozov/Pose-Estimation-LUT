@@ -14,17 +14,17 @@ class AprilTag:
 @wp.func
 def get_corner(tag: AprilTag, i: wp.int32):
     """Indexed accessor so kernels can loop `for i in range(4): get_corner(tag, i)`."""
-    match i:
-        case 0:
-            return tag.corner0
-        case 1:
-            return tag.corner1
-        case 2:
-            return tag.corner2
-        case 3:
-            return tag.corner3
+    if i == 0:
+        return tag.corner0
+    elif i == 1:
+        return tag.corner1
+    elif i == 2:
+        return tag.corner2
+    elif i == 3:
+        return tag.corner3
+
     assert "Invalid corner index"
-    return None
+    return tag.corner3
 
 
 def make_apriltag(tag_id: int, center: wp.vec3, rotation: wp.quat, tag_size: float) -> AprilTag:

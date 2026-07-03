@@ -85,8 +85,3 @@ def generate_lut(config_path: str):
             f.create_dataset("poses", data=poses_np, compression="gzip")
             f.create_dataset("corners", data=corners_np, compression="gzip")
         print(f"  -> wrote {out_path}")
-
-# if __name__ == "__main__":
-#     # import sys
-#     # main(sys.argv[1])
-#     main("table_generator/config/configuration.yaml")

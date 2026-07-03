@@ -6,8 +6,8 @@ import numpy as np
 from matplotlib.widgets import Slider
 from scipy.spatial import cKDTree
 
-from ..extra_logic.config_loader import load_config
-from ..extra_logic.field_layout import load_field_layout
+from extra_logic.config_loader import load_config
+from extra_logic.field_layout import load_field_layout
 
 
 class VisualizationMode(Enum):

@@ -14,7 +14,7 @@ class Camera:
     fy: wp.float32
     cx: wp.float32
     cy: wp.float32
-    world_to_cam: wp.Transformation[float]  # inverse of camera's pose in world/field frame
+    world_to_cam: wp.transform  # inverse of camera's pose in world/field frame
 
 
 def make_camera(fx: wp.float32, fy: wp.float32, cx: wp.float32, cy: wp.float32, cam_pose_world: wp.transform) -> Camera:
