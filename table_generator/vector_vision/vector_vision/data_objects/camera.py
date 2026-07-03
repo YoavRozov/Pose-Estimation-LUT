@@ -1,7 +1,5 @@
-from dataclasses import dataclass
-
 import warp as wp
-import numpy as np
+
 
 @wp.struct
 class Camera:
@@ -16,7 +14,8 @@ class Camera:
     fy: wp.float32
     cx: wp.float32
     cy: wp.float32
-    world_to_cam: wp.transform   # inverse of camera's pose in world/field frame
+    world_to_cam: wp.Transformation[float]  # inverse of camera's pose in world/field frame
+
 
 def make_camera(fx: wp.float32, fy: wp.float32, cx: wp.float32, cy: wp.float32, cam_pose_world: wp.transform) -> Camera:
     """
@@ -36,6 +35,7 @@ def make_camera(fx: wp.float32, fy: wp.float32, cx: wp.float32, cy: wp.float32, 
     cam.cy = cy
     cam.world_to_cam = wp.transform_inverse(cam_pose_world)
     return cam
+
 
 @wp.func
 def project_point(cam: Camera, point_world: wp.vec3):
@@ -67,6 +67,7 @@ def project_point(cam: Camera, point_world: wp.vec3):
 
     pixel = wp.vec2(px, py)
     return pixel, valid
+
 
 @wp.func
 def corner_in_frame(pixel: wp.vec2, img_w: wp.float32, img_h: wp.float32) -> wp.int32:

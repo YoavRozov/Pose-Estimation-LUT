@@ -1,26 +1,31 @@
 import warp as wp
 
+
 @wp.struct
 class AprilTag:
     """An AprilTag's ID and the world-space positions of its 4 corners."""
     tag_id: wp.int32
-    corner0: wp.vec3   # convention: top-left
-    corner1: wp.vec3   # top-right
-    corner2: wp.vec3   # bottom-right
-    corner3: wp.vec3   # bottom-left
+    corner0: wp.vec3  # convention: top-left
+    corner1: wp.vec3  # top-right
+    corner2: wp.vec3  # bottom-right
+    corner3: wp.vec3  # bottom-left
 
 
 @wp.func
 def get_corner(tag: AprilTag, i: wp.int32):
     """Indexed accessor so kernels can loop `for i in range(4): get_corner(tag, i)`."""
-    if i == 0:
-        return tag.corner0
-    elif i == 1:
-        return tag.corner1
-    elif i == 2:
-        return tag.corner2
-    else:
-        return tag.corner3
+    match i:
+        case 0:
+            return tag.corner0
+        case 1:
+            return tag.corner1
+        case 2:
+            return tag.corner2
+        case 3:
+            return tag.corner3
+    assert "Invalid corner index"
+    return None
+
 
 def make_apriltag(tag_id: int, center: wp.vec3, rotation: wp.quat, tag_size: float) -> AprilTag:
     """
@@ -35,10 +40,10 @@ def make_apriltag(tag_id: int, center: wp.vec3, rotation: wp.quat, tag_size: flo
     # +Y as the outward-facing normal. Z varies (top vs bottom edge of tag);
     # X varies (left vs right), which then gets rotated by yaw (theta about Z).
     local_corners = [
-        wp.vec3(0.0,  half,  half),  # top-left
-        wp.vec3(0.0, -half,  half),  # top-right
+        wp.vec3(0.0, half, half),  # top-left
+        wp.vec3(0.0, -half, half),  # top-right
         wp.vec3(0.0, -half, -half),  # bottom-right
-        wp.vec3(0.0,  half, -half),  # bottom-left
+        wp.vec3(0.0, half, -half),  # bottom-left
     ]
 
     tag = AprilTag()
@@ -46,6 +51,7 @@ def make_apriltag(tag_id: int, center: wp.vec3, rotation: wp.quat, tag_size: flo
     world_corners = [wp.quat_rotate(rotation, c) + center for c in local_corners]
     tag.corner0, tag.corner1, tag.corner2, tag.corner3 = world_corners
     return tag
+
 
 @wp.func
 def get_tag_normal(tag: AprilTag) -> wp.vec3:

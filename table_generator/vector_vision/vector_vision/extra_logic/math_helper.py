@@ -1,9 +1,10 @@
 import math
-import numpy as np
+
 import cv2
+import numpy as np
 import warp as wp
 
-from apriltag import AprilTag
+from ..data_objects.apriltag import AprilTag
 
 
 # ---------- independent numpy quaternion math (deliberately NOT reusing wp functions) ----------
@@ -13,9 +14,9 @@ def quat_to_rotmat(q: np.ndarray) -> np.ndarray:
     so this cross-check path doesn't share code with the Warp side."""
     x, y, z, w = q
     return np.array([
-        [1 - 2*(y*y + z*z),     2*(x*y - z*w),     2*(x*z + y*w)],
-        [    2*(x*y + z*w), 1 - 2*(x*x + z*z),     2*(y*z - x*w)],
-        [    2*(x*z - y*w),     2*(y*z + x*w), 1 - 2*(x*x + y*y)],
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
     ])
 
 
@@ -57,44 +58,46 @@ import numpy as np
 # convention itself: body forward -> optical Z, body left -> optical -X,
 # body up -> optical -Y.
 _BODY_TO_OPTICAL_MATRIX = np.array([
-    [0.0, -1.0,  0.0],
-    [0.0,  0.0, -1.0],
-    [1.0,  0.0,  0.0],
+    [0.0, -1.0, 0.0],
+    [0.0, 0.0, -1.0],
+    [1.0, 0.0, 0.0],
 ])
+
 
 def matrix_to_quat_xyzw(R: np.ndarray) -> np.ndarray:
     """Standard rotation-matrix -> quaternion (x,y,z,w) conversion (Shepperd's method),
     used here rather than a hand-derived constant to avoid arithmetic mistakes."""
     m = R
-    trace = m[0,0] + m[1,1] + m[2,2]
+    trace = m[0, 0] + m[1, 1] + m[2, 2]
     if trace > 0:
         s = 0.5 / math.sqrt(trace + 1.0)
         w = 0.25 / s
-        x = (m[2,1] - m[1,2]) * s
-        y = (m[0,2] - m[2,0]) * s
-        z = (m[1,0] - m[0,1]) * s
-    elif m[0,0] > m[1,1] and m[0,0] > m[2,2]:
-        s = 2.0 * math.sqrt(1.0 + m[0,0] - m[1,1] - m[2,2])
-        w = (m[2,1] - m[1,2]) / s
+        x = (m[2, 1] - m[1, 2]) * s
+        y = (m[0, 2] - m[2, 0]) * s
+        z = (m[1, 0] - m[0, 1]) * s
+    elif m[0, 0] > m[1, 1] and m[0, 0] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[0, 0] - m[1, 1] - m[2, 2])
+        w = (m[2, 1] - m[1, 2]) / s
         x = 0.25 * s
-        y = (m[0,1] + m[1,0]) / s
-        z = (m[0,2] + m[2,0]) / s
-    elif m[1,1] > m[2,2]:
-        s = 2.0 * math.sqrt(1.0 + m[1,1] - m[0,0] - m[2,2])
-        w = (m[0,2] - m[2,0]) / s
-        x = (m[0,1] + m[1,0]) / s
+        y = (m[0, 1] + m[1, 0]) / s
+        z = (m[0, 2] + m[2, 0]) / s
+    elif m[1, 1] > m[2, 2]:
+        s = 2.0 * math.sqrt(1.0 + m[1, 1] - m[0, 0] - m[2, 2])
+        w = (m[0, 2] - m[2, 0]) / s
+        x = (m[0, 1] + m[1, 0]) / s
         y = 0.25 * s
-        z = (m[1,2] + m[2,1]) / s
+        z = (m[1, 2] + m[2, 1]) / s
     else:
-        s = 2.0 * math.sqrt(1.0 + m[2,2] - m[0,0] - m[1,1])
-        w = (m[1,0] - m[0,1]) / s
-        x = (m[0,2] + m[2,0]) / s
-        y = (m[1,2] + m[2,1]) / s
+        s = 2.0 * math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1])
+        w = (m[1, 0] - m[0, 1]) / s
+        x = (m[0, 2] + m[2, 0]) / s
+        y = (m[1, 2] + m[2, 1]) / s
         z = 0.25 * s
     return np.array([x, y, z, w])
 
 
 _OPTICAL_FIX_QUAT = matrix_to_quat_xyzw(_BODY_TO_OPTICAL_MATRIX.T)
+
 
 def build_cam_to_robot(c2r_cfg: dict) -> wp.transform:
     """
@@ -185,10 +188,10 @@ def pick_sample_pose_near_tag(tag: "AprilTag", field_bounds: dict, distance: flo
 
 
 def run_single_pose_check(tag: "AprilTag", cam_to_robot: wp.transform, cam_cfg: dict,
-                            sample_pose: tuple) -> np.ndarray:
+                          sample_pose: tuple) -> np.ndarray:
     """Launches the real sweep_tag_corners kernel for a single pose, so the
     cross-check validates the actual production kernel, not a re-implementation."""
-    from generator import sweep_tag_corners  # avoid circular import at module load
+    from table_generator.vector_vision.vector_vision.generator_kernel import sweep_tag_corners  # avoid circular import at module load
 
     x, y, theta = sample_pose
     xs = wp.array([x], dtype=wp.float32)

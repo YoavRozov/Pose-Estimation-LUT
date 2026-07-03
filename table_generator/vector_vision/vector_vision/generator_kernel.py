@@ -1,11 +1,12 @@
 import warp as wp
 
-from apriltag import AprilTag, get_corner, get_tag_normal
-from camera import Camera, corner_in_frame, project_point
+from data_objects.apriltag import AprilTag, get_corner, get_tag_normal
+from data_objects.camera import Camera, corner_in_frame, project_point
+
 
 @wp.func
 def robot_pose_to_camera_pose(x: wp.float32, y: wp.float32, theta: wp.float32,
-                                cam_to_robot: wp.transform) -> wp.transform:
+                              cam_to_robot: wp.transform) -> wp.transform:
     """Builds the camera's world/field pose from a 2D robot pose (x, y, heading)
     and the fixed camera-to-robot extrinsic transform."""
     robot_pos = wp.vec3(x, y, 0.0)
@@ -13,17 +14,18 @@ def robot_pose_to_camera_pose(x: wp.float32, y: wp.float32, theta: wp.float32,
     robot_pose_world = wp.transform(robot_pos, robot_rot)
     return wp.transform_multiply(robot_pose_world, cam_to_robot)
 
+
 @wp.kernel
 def sweep_tag_corners(
-    xs: wp.array(dtype=wp.float32), # type: ignore
-    ys: wp.array(dtype=wp.float32), # type: ignore
-    thetas: wp.array(dtype=wp.float32), # type: ignore
-    tag: AprilTag,
-    cam_to_robot: wp.transform,
-    fx: wp.float32, fy: wp.float32, cx: wp.float32, cy: wp.float32,
-    img_w: wp.float32, img_h: wp.float32, max_range: wp.float32,
-    out_corners: wp.array2d(dtype=wp.float32),   # (N, 8) # type: ignore
-    out_valid: wp.array(dtype=wp.int32),       # (N,) # type: ignore
+        xs: wp.array(dtype=wp.float32),  # type: ignore
+        ys: wp.array(dtype=wp.float32),  # type: ignore
+        thetas: wp.array(dtype=wp.float32),  # type: ignore
+        tag: AprilTag,
+        cam_to_robot: wp.transform,
+        fx: wp.float32, fy: wp.float32, cx: wp.float32, cy: wp.float32,
+        img_w: wp.float32, img_h: wp.float32, max_range: wp.float32,
+        out_corners: wp.array2d(dtype=wp.float32),  # (N, 8) # type: ignore
+        out_valid: wp.array(dtype=wp.int32),  # (N,) # type: ignore
 ):
     """
     Projects the corners of a single AprilTag into the camera's pixel frame for a sweep of robot poses.

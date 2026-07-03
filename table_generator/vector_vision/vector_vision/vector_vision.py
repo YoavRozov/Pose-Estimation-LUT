@@ -1,19 +1,14 @@
-import yaml
-import numpy as np
 import h5py
+import h5py
+import numpy as np
 import warp as wp
 
-from field_layout import load_field_layout
-from camera import Camera, project_point
-from apriltag import AprilTag, get_corner
-from generator import sweep_tag_corners
-
-from helper import build_cam_to_robot, compute_sweep_box, host_mirror, pick_sample_pose_near_tag, run_single_pose_check
-from visualize import plot_field_layout, plot_sweep_regions, plot_projection_crosscheck
-
-def load_config(path: str) -> dict:
-    with open(path, "r") as f:
-        return yaml.safe_load(f)
+from extra_logic.config_loader import load_config
+from extra_logic.field_layout import load_field_layout
+from extra_logic.math_helper import build_cam_to_robot, compute_sweep_box, host_mirror, pick_sample_pose_near_tag, \
+    run_single_pose_check
+from generator_kernel import sweep_tag_corners
+from visualize.visualize import plot_field_layout, plot_sweep_regions, plot_projection_crosscheck
 
 
 def build_pose_grid(bounds: dict, grid: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -26,7 +21,7 @@ def build_pose_grid(bounds: dict, grid: dict) -> tuple[np.ndarray, np.ndarray, n
     return xx.ravel().astype(np.float32), yy.ravel().astype(np.float32), tt.ravel().astype(np.float32)
 
 
-def main(config_path: str):
+def generate_lut(config_path: str):
     wp.init()
     cfg = load_config(config_path)
     cam_cfg = cfg["camera"]
@@ -46,10 +41,10 @@ def main(config_path: str):
     sample_pose = pick_sample_pose_near_tag(tags[sample_tag_id], cfg["field_bounds"])
     sample_corners = run_single_pose_check(tags[sample_tag_id], cam_to_robot, cam_cfg, sample_pose)
     plot_projection_crosscheck(host_mirror(tags)[sample_tag_id], cam_to_robot, cam_cfg,
-                                 sample_pose, sample_corners)
+                               sample_pose, sample_corners)
 
     confirm = input("\nDo all 3 visualizations look correct? Type 'yes' to proceed "
-                     "with full dataset generation: ").strip().lower()
+                    "with full dataset generation: ").strip().lower()
     if confirm != "yes":
         print("Aborted. Fix the flagged issue and re-run.")
         return
@@ -91,8 +86,7 @@ def main(config_path: str):
             f.create_dataset("corners", data=corners_np, compression="gzip")
         print(f"  -> wrote {out_path}")
 
-
-if __name__ == "__main__":
-    # import sys
-    # main(sys.argv[1])
-    main("table_generator/config/configuration.yaml")
+# if __name__ == "__main__":
+#     # import sys
+#     # main(sys.argv[1])
+#     main("table_generator/config/configuration.yaml")

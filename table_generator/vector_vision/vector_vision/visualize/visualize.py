@@ -1,8 +1,9 @@
-import numpy as np
-import matplotlib.pyplot as plt
 import cv2
+import matplotlib.pyplot as plt
+import numpy as np
 
-from helper import compute_extrinsics_cv2
+from ..extra_logic.math_helper import compute_extrinsics_cv2
+
 
 def plot_field_layout(tags: dict, field_bounds: dict):
     """Top-down view of all tags with their facing direction.
@@ -11,20 +12,21 @@ def plot_field_layout(tags: dict, field_bounds: dict):
 
     for tag_id, tag in tags.items():
         c = tag["center"]
-        facing = tag["facing"]   # already a unit (fx, fy) vector, no quaternion needed
+        facing = tag["facing"]  # already a unit (fx, fy) vector, no quaternion needed
 
         ax.plot(c[0], c[1], 'o', color='tab:blue', markersize=8)
         ax.annotate(str(tag_id), (c[0], c[1]), textcoords="offset points",
                     xytext=(6, 6), fontsize=9)
 
         ax.arrow(c[0], c[1], facing[0] * 0.5, facing[1] * 0.5,
-                  head_width=0.15, color='tab:red')
+                 head_width=0.15, color='tab:red')
 
     ax.set_xlim(field_bounds["x_min"], field_bounds["x_max"])
     ax.set_ylim(field_bounds["y_min"], field_bounds["y_max"])
     ax.set_aspect("equal")
     ax.set_title("Field layout: tag positions + facing direction (red arrow)")
-    ax.set_xlabel("x (m)"); ax.set_ylabel("y (m)")
+    ax.set_xlabel("x (m)");
+    ax.set_ylabel("y (m)")
     plt.show()
 
 
@@ -40,7 +42,7 @@ def plot_sweep_regions(tags: dict, field_bounds: dict, sweep_boxes: dict):
 
         x_min, x_max, y_min, y_max = sweep_boxes[tag_id]
         ax.add_patch(plt.Rectangle((x_min, y_min), x_max - x_min, y_max - y_min,
-                                     fill=False, edgecolor='tab:orange', linewidth=1))
+                                   fill=False, edgecolor='tab:orange', linewidth=1))
 
     ax.set_xlim(field_bounds["x_min"], field_bounds["x_max"])
     ax.set_ylim(field_bounds["y_min"], field_bounds["y_max"])
@@ -51,7 +53,7 @@ def plot_sweep_regions(tags: dict, field_bounds: dict, sweep_boxes: dict):
 
 
 def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
-                                 sample_pose: tuple, warp_corners: np.ndarray):
+                               sample_pose: tuple, warp_corners: np.ndarray):
     """
     warp_corners: (8,) array from your Warp sweep kernel for sample_pose, this tag.
     Recomputes the same projection independently via cv2.projectPoints and overlays both.
@@ -79,7 +81,7 @@ def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.invert_yaxis()  # image coordinates: y grows downward
     ax.add_patch(plt.Rectangle((0, 0), cam_cfg["image_width"], cam_cfg["image_height"],
-                                 fill=False, edgecolor='black'))
+                               fill=False, edgecolor='black'))
 
     ax.plot(*warp_corners.T, 'o-', color='tab:blue', label='Warp projection', markersize=10)
     ax.plot(*cv2_corners.T, 'x--', color='tab:red', label='cv2.projectPoints', markersize=10)
