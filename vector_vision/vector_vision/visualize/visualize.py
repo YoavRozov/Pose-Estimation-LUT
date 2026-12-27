@@ -2,7 +2,7 @@ import cv2
 import matplotlib.pyplot as plt
 import numpy as np
 
-from extra_logic.math_helper import compute_extrinsics_cv2
+from ..extra_logic.math_helper import compute_extrinsics_cv2
 
 
 def plot_field_layout(tags: dict, field_bounds: dict):
@@ -52,7 +52,7 @@ def plot_sweep_regions(tags: dict, field_bounds: dict, sweep_boxes: dict):
     plt.show()
 
 
-def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
+def plot_projection_crosscheck(tag: dict, cam_to_robot, camera,
                                sample_pose: tuple, warp_corners: np.ndarray):
     """
     warp_corners: (8,) array from your Warp sweep kernel for sample_pose, this tag.
@@ -67,8 +67,8 @@ def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
     rvec, tvec = compute_extrinsics_cv2(x, y, theta, cam_to_robot)
 
     camera_matrix = np.array([
-        [cam_cfg["fx"], 0, cam_cfg["cx"]],
-        [0, cam_cfg["fy"], cam_cfg["cy"]],
+        [camera.fx, 0, camera.cx],
+        [0, camera.fy, camera.cy],
         [0, 0, 1],
     ])
 
@@ -80,7 +80,7 @@ def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
 
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.invert_yaxis()  # image coordinates: y grows downward
-    ax.add_patch(plt.Rectangle((0, 0), cam_cfg["image_width"], cam_cfg["image_height"],
+    ax.add_patch(plt.Rectangle((0, 0), camera.image_width, camera.image_height,
                                fill=False, edgecolor='black'))
 
     ax.plot(*warp_corners.T, 'o-', color='tab:blue', label='Warp projection', markersize=10)

@@ -5,9 +5,9 @@ import numpy as np
 from matplotlib.widgets import Slider
 from scipy.spatial import cKDTree
 
-from extra_logic.config_loader import load_config
-from extra_logic.field_layout import load_field_layout
-from lut_format import read_table
+from ..extra_logic.config_loader import load_config
+from ..extra_logic.field_layout import find_partner_tags, load_field_layout
+from ..lut_format import read_table
 
 
 class VisualizationMode(Enum):
@@ -89,7 +89,7 @@ def find_gap_cells(counts: np.ndarray, x_edges: np.ndarray, y_edges: np.ndarray,
 # ---------------- INTERACTIVE (per-pose inspection) ----------------
 
 def launch_interactive_viewer(poses: np.ndarray, corners: np.ndarray, tag_corners_world: np.ndarray,
-                              tag_center: tuple, field_bounds: dict, cam_cfg: dict, tag_id: int):
+                              tag_center: tuple, field_bounds: dict, camera, tag_id: int):
     """
     Sliders for x, y, theta snap to the nearest ACTUAL grid values present in
     the dataset (not arbitrary continuous values) so you're always querying
@@ -111,9 +111,9 @@ def launch_interactive_viewer(poses: np.ndarray, corners: np.ndarray, tag_corner
 
         # --- left: simulated camera frame ---
         ax_img.clear()
-        ax_img.set_xlim(0, cam_cfg["image_width"])
-        ax_img.set_ylim(cam_cfg["image_height"], 0)  # image y grows downward
-        ax_img.add_patch(plt.Rectangle((0, 0), cam_cfg["image_width"], cam_cfg["image_height"],
+        ax_img.set_xlim(0, camera.image_width)
+        ax_img.set_ylim(camera.image_height, 0)  # image y grows downward
+        ax_img.add_patch(plt.Rectangle((0, 0), camera.image_width, camera.image_height,
                                        fill=False, edgecolor="black"))
         loop = list(range(4)) + [0]
         ax_img.plot(matched_corners[loop, 0], matched_corners[loop, 1], 'o-', color="tab:blue")
@@ -169,27 +169,34 @@ def get_tag_center(tags: dict, tag_id: int) -> tuple:
     return float(center[0]), float(center[1])
 
 
-def visualize_dataset(tag: int, config_path: str, mode=VisualizationMode.INTERACTIVE):
-    cfg = load_config(config_path)
+def visualize_dataset(tag: int, config_path, mode=VisualizationMode.INTERACTIVE, camera_name: str = None):
+    """camera_name is only needed if the config has several cameras."""
+    config = load_config(config_path)
+    names = [camera.name for camera in config.cameras]
+    if camera_name is None and len(names) > 1:
+        raise LookupError(f"The config has several cameras, choose one: {', '.join(names)}")
+    if camera_name is not None and camera_name not in names:
+        raise LookupError(f"No camera named {camera_name!r}. Cameras: {', '.join(names)}")
+    camera = config.cameras[names.index(camera_name) if camera_name else 0]
 
-    field_bounds = cfg["field_bounds"]
-    cam_cfg = cfg["camera"]
-    xy_resolution = cfg["grid"]["xy_resolution"]
-    max_range = cam_cfg["max_range"]
-    data_dir = cfg["output_dir"]
-
-    tags = load_field_layout(cfg["field_layout_json"], cam_cfg["tag_size"], cfg["tag_ids"])
+    tags = load_field_layout(config.field_path, config.tag_size)
     if tag not in tags:
-        raise ValueError(f"Tag {tag} not found in field layout "
-                         f"({cfg['field_layout_json']}). Available IDs: {sorted(tags.keys())}")
+        raise LookupError(f"Tag {tag} is not in {config.field_path.name}. Available IDs: {sorted(tags)}")
+    if config.use_symmetry:
+        for stored, partner in find_partner_tags(tags, config.field_length, config.field_width).items():
+            if partner == tag:
+                raise LookupError(f"Tag {tag} has no table of its own: it uses the table of tag {stored}")
+
+    data_dir = config.camera_dir(camera)
+    if not (data_dir / f"tag_{tag}.lut").is_file():
+        raise LookupError(f"No table for tag {tag} in {data_dir}. Run `vector-vision generate` first")
 
     tag_center = get_tag_center(tags, tag)
-
     poses, corners = load_dataset(tag, data_dir)
 
     if mode == VisualizationMode.COVERAGE:
-        counts, x_edges, y_edges = compute_coverage_grid(poses, field_bounds, xy_resolution)
+        counts, x_edges, y_edges = compute_coverage_grid(poses, config.field_bounds, config.xy_resolution)
         plot_coverage_heatmap(counts, x_edges, y_edges, tag_center, tag)
-        find_gap_cells(counts, x_edges, y_edges, tag_center, max_range)
+        find_gap_cells(counts, x_edges, y_edges, tag_center, camera.max_range)
     else:
-        launch_interactive_viewer(poses, corners, None, tag_center, field_bounds, cam_cfg, tag)
+        launch_interactive_viewer(poses, corners, None, tag_center, config.field_bounds, camera, tag)

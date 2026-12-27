@@ -6,7 +6,9 @@ setup(
     author="Yoav Rozov",
     description="Pipeline for creating a lookup table for FRC Apriltags",
     long_description="Pipeline for creating a lookup table for FRC Apriltags, uses NVIDIA Warp for GPU acceleration",
-    packages=find_packages(),
-    install_requires=[],
+    packages=find_packages(include=["vector_vision", "vector_vision.*"]),
+    package_data={"vector_vision": ["field_layouts/*.json"]},
+    install_requires=["matplotlib", "numpy", "opencv-python", "PyYAML", "scipy", "warp-lang"],
+    entry_points={"console_scripts": ["vector-vision=vector_vision.cli:main"]},
     python_requires=">=3.10",
 )

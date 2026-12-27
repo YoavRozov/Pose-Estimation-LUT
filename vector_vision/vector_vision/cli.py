@@ -1,0 +1,33 @@
+"""Command line: `vector-vision generate robot.yaml` and `vector-vision view robot.yaml --tag 5`."""
+import argparse
+import sys
+
+from .extra_logic.config_loader import ConfigError
+from .lut_generator import generate_lut
+from .visualize import VisualizationMode, visualize_dataset
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="vector-vision", description="AprilTag pose lookup tables for FRC robots")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    generate = commands.add_parser("generate", help="generate the tables for every camera in a config")
+    generate.add_argument("config", help="path to the robot's YAML config")
+    generate.add_argument("--yes", action="store_true", help="skip the check plots and the confirmation")
+
+    view = commands.add_parser("view", help="inspect a generated table")
+    view.add_argument("config", help="path to the robot's YAML config")
+    view.add_argument("--tag", type=int, required=True)
+    view.add_argument("--camera", help="camera name; only needed if the config has several")
+    view.add_argument("--coverage", action="store_true", help="show the coverage heatmap instead of the sliders")
+
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "generate":
+            return 0 if generate_lut(args.config, assume_yes=args.yes) else 1
+        mode = VisualizationMode.COVERAGE if args.coverage else VisualizationMode.INTERACTIVE
+        visualize_dataset(args.tag, args.config, mode, args.camera)
+        return 0
+    except (ConfigError, LookupError, FileNotFoundError) as error:
+        print(f"Error: {error.args[0] if len(error.args) == 1 else error}", file=sys.stderr)
+        return 2

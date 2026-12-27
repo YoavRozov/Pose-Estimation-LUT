@@ -4,7 +4,8 @@ import cv2
 import numpy as np
 import warp as wp
 
-from data_objects.apriltag import AprilTag
+from ..data_objects.apriltag import AprilTag
+from ..generator_kernel import project_poses
 
 
 # ---------- independent numpy quaternion math (deliberately NOT reusing wp functions) ----------
@@ -99,7 +100,20 @@ def matrix_to_quat_xyzw(R: np.ndarray) -> np.ndarray:
 _OPTICAL_FIX_QUAT = matrix_to_quat_xyzw(_BODY_TO_OPTICAL_MATRIX.T)
 
 
-def build_cam_to_robot(c2r_cfg: dict) -> wp.transform:
+def euler_to_quat(yaw_deg: float, pitch_deg: float, roll_deg: float) -> tuple:
+    """
+    Yaw, then pitch, then roll in degrees -> quaternion (x, y, z, w), in WPILib's convention:
+    +yaw turns left, +pitch tilts DOWN, +roll leans right. Same as table_generator/camera_setup.py.
+    """
+    (sy, cy), (sp, cp), (sr, cr) = ((math.sin(math.radians(a) / 2), math.cos(math.radians(a) / 2))
+                                    for a in (yaw_deg, pitch_deg, roll_deg))
+    return (sr * cp * cy - cr * sp * sy,
+            cr * sp * cy + sr * cp * sy,
+            cr * cp * sy - sr * sp * cy,
+            cr * cp * cy + sr * sp * sy)
+
+
+def build_cam_to_robot(position, quaternion) -> wp.transform:
     """
     Builds the camera-to-robot extrinsic, composing:
       1. the measured physical mounting transform (position + any tilt/pan,
@@ -107,9 +121,9 @@ def build_cam_to_robot(c2r_cfg: dict) -> wp.transform:
       2. the fixed body<->optical axis remap (NOT measured, a convention constant)
     """
     mounting = wp.transform(
-        wp.vec3(*c2r_cfg["translation"]),
-        # normalize: config values are rounded, and a non-unit quat skews the projection
-        wp.normalize(wp.quat(*c2r_cfg["rotation_quaternion"])),
+        wp.vec3(*position),
+        # normalize: a non-unit quat skews the projection
+        wp.normalize(wp.quat(*quaternion)),
     )
     optical_fix = wp.transform(wp.vec3(0.0, 0.0, 0.0), wp.quat(*_OPTICAL_FIX_QUAT))
     return wp.transform_multiply(mounting, optical_fix)
@@ -188,34 +202,13 @@ def pick_sample_pose_near_tag(tag: "AprilTag", field_bounds: dict, distance: flo
     return (float(sample_xy[0]), float(sample_xy[1]), theta)
 
 
-def run_single_pose_check(tag: "AprilTag", cam_to_robot: wp.transform, cam_cfg: dict,
-                          sample_pose: tuple) -> np.ndarray:
-    """Launches the real sweep_tag_corners kernel for a single pose, so the
+def run_single_pose_check(tag: "AprilTag", cam_to_robot: wp.transform, camera, sample_pose: tuple) -> np.ndarray:
+    """Runs the real sweep_tag_corners kernel for a single pose, so the
     cross-check validates the actual production kernel, not a re-implementation."""
-    from generator_kernel import sweep_tag_corners  # avoid circular import at module load
-
-    x, y, theta = sample_pose
-    xs = wp.array([x], dtype=wp.float32)
-    ys = wp.array([y], dtype=wp.float32)
-    thetas = wp.array([theta], dtype=wp.float32)
-    out_corners = wp.zeros((1, 8), dtype=wp.float32)
-    out_valid = wp.zeros(1, dtype=wp.int32)
-
-    wp.launch(
-        kernel=sweep_tag_corners,
-        dim=1,
-        inputs=[
-            xs, ys, thetas, tag, cam_to_robot,
-            cam_cfg["fx"], cam_cfg["fy"], cam_cfg["cx"], cam_cfg["cy"],
-            float(cam_cfg["image_width"]), float(cam_cfg["image_height"]),
-            cam_cfg["max_range"],
-        ],
-        outputs=[out_corners, out_valid],
-    )
-
-    if out_valid.numpy()[0] == 0:
+    corners, valid = project_poses(tag, cam_to_robot, camera,
+                                   *(wp.array([v], dtype=wp.float32) for v in sample_pose))
+    if valid.numpy()[0] == 0:
         print("Warning: sample pose was flagged invalid (corner out of frame or "
               "behind camera) — the cross-check plot may show a degenerate projection. "
               "Consider adjusting `distance` in pick_sample_pose_near_tag.")
-
-    return out_corners.numpy()[0]
+    return corners.numpy()[0]

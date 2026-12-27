@@ -4,9 +4,9 @@ import struct
 import numpy as np
 import pytest
 
-from lut_format import build_table, read_table, write_table
+from vector_vision.lut_format import build_table, read_table, write_table
 
-INFO = dict(tag_id=7, n_theta=4, x_min=1.0, y_min=0.5, xy_resolution=0.05, theta_resolution_deg=90.0,
+INFO = dict(tag_id=7, partner_id=23, n_theta=4, x_min=1.0, y_min=0.5, xy_resolution=0.05, theta_resolution_deg=90.0,
             field_length=16.541, field_width=8.069, fx=1000.0, fy=1001.0, cx=640.0, cy=360.0,
             image_width=1280, image_height=720, cam_to_robot=[0.25, 0, 0.3, 0, 0, 0, 1],
             field_layout="some-map.json")
@@ -36,7 +36,7 @@ def test_byte_layout(tmp_path, corners):
     write_table(tmp_path / "t.lut", build_table(IT, IX, IY, corners, INFO))
     raw = (tmp_path / "t.lut").read_bytes()
     assert raw[:8] == b"VVLUT\0\0\0"
-    assert struct.unpack_from("<5I", raw, 8) == (1, 7, 6, 4, 4)  # version, tag, entries, runs, thetas
+    assert struct.unpack_from("<6I", raw, 8) == (1, 7, 6, 4, 4, 23)  # version, tag, entries, runs, thetas, partner
     assert struct.unpack_from("<4d", raw, 32) == (1.0, 0.5, 0.05, 90.0)
     assert struct.unpack_from("<2d", raw, 64) == (16.541, 8.069)
     scale, offset = struct.unpack_from("<2d", raw, 80)

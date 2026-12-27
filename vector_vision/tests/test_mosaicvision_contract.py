@@ -1,5 +1,5 @@
 """Checks what MosaicVision relies on: corner order, field map, and tags 17-32 by symmetry."""
-import json
+import dataclasses
 import math
 from pathlib import Path
 
@@ -8,36 +8,30 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import warp as wp
-import yaml
 
-from data_objects.apriltag import make_apriltag
-from extra_logic.field_layout import load_field_layout, load_field_size
-from extra_logic.math_helper import build_cam_to_robot, compute_extrinsics_cv2, host_mirror, run_single_pose_check
-from generator_kernel import sweep_tag_corners
-from lookup import LookupTable
-from lut_format import build_table
-from lut_generator import build_pose_grid, table_info
-from visualize.visualize import plot_projection_crosscheck
+from vector_vision.data_objects.apriltag import make_apriltag
+from vector_vision.data_objects.camera import corner_in_frame
+from vector_vision.extra_logic.config_loader import load_config
+from vector_vision.extra_logic.field_layout import find_partner_tags, load_field_layout
+from vector_vision.extra_logic.math_helper import build_cam_to_robot, compute_extrinsics_cv2, host_mirror, \
+    run_single_pose_check
+from vector_vision.generator_kernel import project_poses
+from vector_vision.lookup import LookupTable
+from vector_vision.lut_format import build_table
+from vector_vision.lut_generator import build_pose_grid, table_info
+from vector_vision.visualize.visualize import plot_projection_crosscheck
 
-CONFIG_DIR = Path(__file__).resolve().parents[2] / "table_generator" / "config"
-WELDED = CONFIG_DIR / "field_layouts" / "2026-rebuilt-welded.json"
-CFG = yaml.safe_load((CONFIG_DIR / "configuration.yaml").read_text())
-CAM = CFG["camera"]
-SIZE = CAM["tag_size"]
-CAM_TO_ROBOT = build_cam_to_robot(CFG["cam_to_robot"])
+CONFIG = load_config(Path(__file__).resolve().parents[2] / "table_generator" / "config" / "configuration.yaml")
+CAM = CONFIG.cameras[0]
+SIZE = CONFIG.tag_size
+CAM_TO_ROBOT = build_cam_to_robot(CAM.position, CAM.quaternion)
 LENGTH, WIDTH = 16.541, 8.069
 
 
 def project(tag, poses):
     poses = np.asarray(poses, dtype=np.float32).reshape(-1, 3)
-    n = len(poses)
-    corners = wp.zeros((n, 8), dtype=wp.float32)
-    valid = wp.zeros(n, dtype=wp.int32)
-    wp.launch(sweep_tag_corners, dim=n, inputs=[
-        *(wp.array(poses[:, i].copy(), dtype=wp.float32) for i in range(3)), tag, CAM_TO_ROBOT,
-        CAM["fx"], CAM["fy"], CAM["cx"], CAM["cy"],
-        float(CAM["image_width"]), float(CAM["image_height"]), CAM["max_range"],
-    ], outputs=[corners, valid])
+    arrays = (wp.array(poses[:, i].copy(), dtype=wp.float32) for i in range(3))
+    corners, valid = project_poses(tag, CAM_TO_ROBOT, CAM, *arrays)
     return corners.numpy(), valid.numpy().astype(bool)
 
 
@@ -68,7 +62,7 @@ def test_corners_match_opencv_from_the_required_local_order():
     # yaw of 180 degrees: local +Y becomes world -Y
     world = np.column_stack([np.full(4, 5.0), 4.0 - local[:, 0], 1.5 + local[:, 1]])
     rvec, tvec = compute_extrinsics_cv2(*FRONT_POSE, CAM_TO_ROBOT)
-    k = np.array([[CAM["fx"], 0, CAM["cx"]], [0, CAM["fy"], CAM["cy"]], [0, 0, 1]])
+    k = np.array([[CAM.fx, 0, CAM.cx], [0, CAM.fy, CAM.cy], [0, 0, 1]])
     expected = cv2.projectPoints(world, rvec, tvec, k, None)[0].reshape(8)
     np.testing.assert_allclose(project(facing_tag(), FRONT_POSE)[0][0], expected, atol=0.05)
 
@@ -93,8 +87,6 @@ def test_crosscheck_plot_compares_the_same_corner_order(monkeypatch):
 
 def test_frame_edges_use_pixel_centres():
     """(0, 0) is the centre of the top-left pixel, so the image spans -0.5 .. size - 0.5."""
-    from data_objects.camera import corner_in_frame
-
     def inside(x, y):
         return corner_in_frame(wp.vec2(x, y), 1280.0, 720.0) == 1
 
@@ -102,24 +94,23 @@ def test_frame_edges_use_pixel_centres():
     assert not inside(-0.6, 10.0) and not inside(1279.6, 10.0) and not inside(10.0, 719.6)
 
 
-def test_config_uses_welded_tags_1_to_16():
-    assert Path(CFG["field_layout_json"]).name == WELDED.name
-    assert CFG["tag_ids"] == list(range(1, 17))
-    tags = load_field_layout(str(WELDED), SIZE, CFG["tag_ids"])
-    assert sorted(tags) == list(range(1, 17))
-    assert load_field_size(str(WELDED)) == (LENGTH, WIDTH)
+def test_config_uses_the_welded_map():
+    assert CONFIG.field_path.stem == "2026-rebuilt-welded"
+    assert (CONFIG.field_length, CONFIG.field_width) == (LENGTH, WIDTH)
 
 
 @pytest.fixture(scope="module")
 def table():
-    tags = load_field_layout(str(WELDED), SIZE, list(range(1, 17)))
-    cfg = CFG | {"field_layout_json": str(WELDED), "grid": {"xy_resolution": 0.25, "theta_resolution_deg": 5.0}}
-    xs, ys, thetas, shape = build_pose_grid(cfg["field_bounds"], cfg["grid"])
+    """Tags 1-16 only, on a coarse grid."""
+    config = dataclasses.replace(CONFIG, xy_resolution=0.25, theta_resolution_deg=5.0)
+    tags = load_field_layout(config.field_path, SIZE)
+    partners = find_partner_tags(tags, LENGTH, WIDTH)
+    xs, ys, thetas, shape = build_pose_grid(config)
     tables = {}
-    for tag_id, tag in tags.items():
-        corners, valid = project(tag, np.column_stack([xs, ys, thetas]))
+    for tag_id in range(1, 17):
+        corners, valid = project(tags[tag_id], np.column_stack([xs, ys, thetas]))
         indices = np.unravel_index(np.flatnonzero(valid), shape)
-        tables[tag_id] = build_table(*indices, corners[valid], table_info(cfg, tag_id, shape[0]))
+        tables[tag_id] = build_table(*indices, corners[valid], table_info(config, CAM, tag_id, partners[tag_id], shape[0]))
     return LookupTable(tables)
 
 
@@ -127,7 +118,7 @@ def table():
 @pytest.mark.parametrize("tag_id", range(1, 33))
 def test_lookup_returns_the_real_field_pose(table, tag_id, use_gyro):
     """Tags 17-32 are projected from the FULL welded map, so this fails if the symmetry is wrong."""
-    full_map = load_field_layout(str(WELDED), SIZE)
+    full_map = load_field_layout(CONFIG.field_path, SIZE)
     source = table.tables[tag_id if tag_id <= 16 else tag_id - 16].poses()
     rng = np.random.default_rng(tag_id)
     for x, y, theta in source[rng.choice(len(source), 10, replace=False)].astype(float):

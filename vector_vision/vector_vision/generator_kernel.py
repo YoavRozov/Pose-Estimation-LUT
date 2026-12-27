@@ -1,7 +1,7 @@
 import warp as wp
 
-from data_objects.apriltag import AprilTag, get_corner, get_tag_normal
-from data_objects.camera import Camera, corner_in_frame, project_point
+from .data_objects.apriltag import AprilTag, get_corner, get_tag_normal
+from .data_objects.camera import Camera, corner_in_frame, project_point
 
 
 @wp.func
@@ -84,3 +84,22 @@ def sweep_tag_corners(
         out_corners[tid, 2 * (3 - i) + 1] = pixel[1]
 
     out_valid[tid] = valid
+
+
+def project_poses(tag: AprilTag, cam_to_robot: wp.transform, camera, xs: wp.array, ys: wp.array, thetas: wp.array):
+    """Runs the kernel for one tag and camera (a CameraConfig). Returns the (corners, valid) Warp arrays."""
+    corners = wp.zeros((len(xs), 8), dtype=wp.float32)
+    valid = wp.zeros(len(xs), dtype=wp.int32)
+    wp.launch(
+        kernel=sweep_tag_corners,
+        dim=len(xs),
+        inputs=[
+            xs, ys, thetas, tag, cam_to_robot,
+            camera.fx, camera.fy, camera.cx, camera.cy,
+            float(camera.image_width), float(camera.image_height),
+            camera.max_range,
+        ],
+        outputs=[corners, valid],
+    )
+    return corners, valid
+

@@ -1,31 +1,28 @@
-# Welded field, as used by MosaicVision. For events on the AndyMark field, use 2026-rebuilt-andymark.json
-# and regenerate the tables.
-field_layout_json: "D:/FRC/Programming/Repos/Pose-Estimation-LUT/table_generator/config/field_layouts/2026-rebuilt-welded.json"
-# Tags 17-32 are left out on purpose: the lookup gets them from tags 1-16 by the field's 180-degree symmetry.
-tag_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+# One robot: the field, the grid and all its cameras. Paths are relative to this file.
+# Generate the tables with:  vector-vision generate configuration.yaml
 
-camera:
-  fx: 1027.045534
-  fy: 1019.595674
-  cx: 647.337245
-  cy: 314.937270
-  image_width: 1280
-  image_height: 720
-  max_range: 7.0
-  tag_size: 0.1651          # meters, full edge length
+field: 2026-rebuilt-welded    # built-in map (also: 2026-rebuilt-andymark), or a path to a WPILib field JSON
+tag_size: 0.1651              # meters, full edge length
+output_dir: ../output         # each camera gets its own folder in here
 
-cam_to_robot:
-  translation: [0.25, 0.0, 0.3]      # x, y, z meters, robot-center frame
-  rotation_quaternion: [-0.0004, -0.2320, -0.0018, 0.9727]  # x, y, z, w # points forward along robot +X
-
-field_bounds:
-  x_min: 0.0
-  x_max: 16.54
-  y_min: 0.0
-  y_max: 8.21
+# Store one tag of each pair that matches when the field is rotated by 180 degrees.
+# The pairs are found from the map. Set to false to store every tag.
+use_symmetry: true
 
 grid:
-  xy_resolution: 0.05       # meters
-  theta_resolution_deg: 1.0
+  xy_resolution: 0.05         # meters
+  theta_resolution_deg: 1.0   # must divide 360
 
-output_dir: "D:/FRC/Programming/Repos/Pose-Estimation-LUT/table_generator/output"
+cameras:
+  - name: front
+    fx: 1027.045534
+    fy: 1019.595674
+    cx: 647.337245
+    cy: 314.937270
+    image_width: 1280
+    image_height: 720
+    max_range: 7.0            # meters
+
+    # Position in meters from the robot's centre on the floor, angles in degrees.
+    # +x forward, +y left, +z up; +yaw turns left, +pitch tilts DOWN, +roll leans right.
+    mount: {x: 0.25, y: 0.0, z: 0.3, yaw: -0.213, pitch: -26.83, roll: 0.004}

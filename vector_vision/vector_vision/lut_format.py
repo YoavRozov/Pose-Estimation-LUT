@@ -14,6 +14,9 @@ consecutive y, so entry e of run r has y index run_y[r] + (e - run_start[r]). To
 
     x = x_min + x_index * xy_resolution             heading = radians(theta_index * theta_resolution_deg)
     y = y_min + y_index * xy_resolution             pixel = corner / corner_scale - corner_offset
+
+If partner_id is not 0, the table also serves that tag. Look it up with unchanged corners (and the gyro
+heading turned by 180 degrees), then return field_length - x, field_width - y and heading + 180 degrees.
 """
 from dataclasses import dataclass
 
@@ -25,18 +28,19 @@ VERSION = 1
 HEADER = np.dtype([
     ("magic", "S8"),
     ("version", "<u4"), ("tag_id", "<u4"), ("n_entries", "<u4"), ("n_runs", "<u4"), ("n_theta", "<u4"),
-    ("reserved", "<u4"),
+    ("partner_id", "<u4"),  # tag that uses this table rotated by 180 degrees, 0 if none
     ("x_min", "<f8"), ("y_min", "<f8"), ("xy_resolution", "<f8"), ("theta_resolution_deg", "<f8"),
     ("field_length", "<f8"), ("field_width", "<f8"),
     ("corner_scale", "<f8"), ("corner_offset", "<f8"),
     # what the table was generated with, so a reader can refuse a table made for another camera or map
     ("fx", "<f8"), ("fy", "<f8"), ("cx", "<f8"), ("cy", "<f8"), ("image_width", "<u4"), ("image_height", "<u4"),
-    ("cam_to_robot", "<f8", (7,)),  # x, y, z, qx, qy, qz, qw as in the config
+    ("cam_to_robot", "<f8", (7,)),  # x, y, z, qx, qy, qz, qw of the camera body (X forward, Z up)
     ("field_layout", "S64"),
 ])
 assert HEADER.itemsize == 256
 
 UINT16_MAX = 65535
+BYTES_PER_ENTRY = 16
 
 
 @dataclass

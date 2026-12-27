@@ -1,13 +1,12 @@
 """Reference corner -> robot pose lookup. MosaicVision's C++ lookup should give the same results."""
 import math
+from pathlib import Path
 from typing import NamedTuple, Optional
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-from lut_format import TagTable
-
-LAST_STORED_TAG = 16  # tags 17-32 are the 180-degree rotated partners of tags 1-16
+from .lut_format import TagTable, read_table
 
 
 class LookupResult(NamedTuple):
@@ -23,9 +22,19 @@ def wrap_angle(angle):
 
 class LookupTable:
     def __init__(self, tables: dict[int, TagTable]):
-        """tables: {tag_id: table} for tags 1-16"""
+        """tables: {tag_id: table}. Partner tags are found from the table headers."""
         self.tables = tables
+        self._stored_for_partner = {int(t.header["partner_id"]): tag_id for tag_id, t in tables.items()
+                                    if t.header["partner_id"]}
         self._trees = {}
+
+    @classmethod
+    def load(cls, folder) -> "LookupTable":
+        """Loads all tables of one camera, i.e. `<output_dir>/<camera name>`."""
+        tables = [read_table(path) for path in sorted(Path(folder).glob("tag_*.lut"))]
+        if not tables:
+            raise FileNotFoundError(f"No lookup tables in {folder}")
+        return cls({int(table.header["tag_id"]): table for table in tables})
 
     def lookup(self, tag_id: int, corners, heading: Optional[float] = None,
                heading_window: float = math.radians(2.0)) -> Optional[LookupResult]:
@@ -36,8 +45,8 @@ class LookupTable:
         heading: robot gyro heading in the real field frame. If given, only entries within
                  `heading_window` of it are searched.
         """
-        mirrored = tag_id > LAST_STORED_TAG
-        stored_id = tag_id - LAST_STORED_TAG if mirrored else tag_id
+        mirrored = tag_id in self._stored_for_partner
+        stored_id = self._stored_for_partner.get(tag_id, tag_id)
         table = self.tables[stored_id]
         header = table.header
         # compare in the table's own integer pixel units
