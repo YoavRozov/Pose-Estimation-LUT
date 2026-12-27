@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from vector_vision.extra_logic.config_loader import ConfigError, load_config
+from vector_vision.extra_logic.config_loader import ConfigError, load_config, parse_config
 from vector_vision.extra_logic.math_helper import quat_to_rotmat
 
 
@@ -91,3 +91,12 @@ def test_positive_roll_leans_right(settings, write_config):
     settings["cameras"][0]["mount"].update({"yaw": 0, "pitch": 0, "roll": 90})
     camera = load_config(write_config(settings)).cameras[0]
     np.testing.assert_allclose(quat_to_rotmat(camera.quaternion) @ [0, 0, 1], [0, -1, 0], atol=1e-9)
+
+
+def test_settings_can_be_checked_without_a_file(settings, tmp_path):
+    config = parse_config(settings, tmp_path)
+    assert config.output_dir == tmp_path / "tables"
+    del settings["tag_size"]
+    with pytest.raises(ConfigError) as e:
+        parse_config(settings, tmp_path)
+    assert e.value.problems == ["tag_size: missing"]

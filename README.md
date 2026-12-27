@@ -63,6 +63,17 @@ Run it for your own robot with `vector-vision compare configuration.yaml`.
    ```
    `generate` shows check plots and asks before writing anything; `--yes` skips both. `view --coverage` shows a heatmap of where the tag can be seen from.
 
+### With a window instead
+`gui/` has a graphical version of the steps above. It uses the installed package and isn't part of it.
+```
+python gui/main.py
+```
+1. **Setup:** fill in the field, grid and cameras. Mistakes are shown while you type.
+2. **Generate:** shows which tables are missing or outdated, and generates them.
+3. **Explore:** shows where on the field each tag can be seen from. Click to place the robot and see the camera's view.
+
+It needs tkinter, which comes with Python on Windows and macOS (on Ubuntu: `sudo apt install python3-tk`). Saving from the window rewrites the YAML file, so comments you added yourself are lost.
+
 ## Using the tables
 Each camera gets a folder with one `tag_<id>.lut` file per tag.
 
@@ -92,5 +103,6 @@ For other languages, the files are flat and can be memory-mapped. Their layout i
 ```
 pip install -e "vector_vision[test]"
 pytest vector_vision/tests
+pytest gui/tests
 ```
 They also run on GitHub for every pull request and every push to `main`.

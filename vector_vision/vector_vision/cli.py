@@ -15,6 +15,7 @@ def main(argv=None) -> int:
     generate = commands.add_parser("generate", help="generate the tables for every camera in a config")
     generate.add_argument("config", help="path to the robot's YAML config")
     generate.add_argument("--yes", action="store_true", help="skip the check plots and the confirmation")
+    generate.add_argument("--dry-run", action="store_true", help="only show the estimated size")
 
     view = commands.add_parser("view", help="inspect a generated table")
     view.add_argument("config", help="path to the robot's YAML config")
@@ -30,7 +31,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
-            return 0 if generate_lut(args.config, assume_yes=args.yes) else 1
+            return 0 if generate_lut(args.config, assume_yes=args.yes, dry_run=args.dry_run) else 1
         if args.command == "compare":
             config = load_config(args.config)
             print_comparison(config, config.find_camera(args.camera), args.samples)
