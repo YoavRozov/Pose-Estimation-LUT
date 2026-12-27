@@ -55,6 +55,10 @@ class GenerateTab(ttk.Frame):
 
     def start(self):
         self.finished = self.succeeded = self.cancelled = False
+        if self.app.compare.runner:
+            self.message["text"] = "Wait for the comparison with PnP to finish, or cancel it."
+            self.finished = True
+            return
         if self.runner or not self.app.config_ok or not self.app.save():
             self.finished = True
             return
@@ -69,6 +73,7 @@ class GenerateTab(ttk.Frame):
     def _run(self, arguments, message, on_done):
         self.message["text"] = message
         self.runner = PackageProcess(self, arguments, self._line, on_done)
+        self.app.release_tables()  # no tab opens them again while there is a runner
         self.update_buttons()
 
     def _line(self, line: str):

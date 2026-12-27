@@ -57,7 +57,9 @@ class CompareTab(ttk.Frame):
         if self.runner:
             return
         ready = False
-        if not config:
+        if self.app.generate.runner:
+            self.message["text"] = "The tables are being generated."
+        elif not config:
             self.message["text"] = "Fix the problems in the Setup tab first."
         else:
             status = table_status(config, config.find_camera(self.camera_choice.get()))
@@ -68,6 +70,8 @@ class CompareTab(ttk.Frame):
     def start(self):
         if self.runner or not self.app.config_ok:
             return
+        if self.app.generate.runner:
+            return self.refresh()
         if not self.samples.get().strip().isdigit() or not 1 <= int(self.samples.get()) <= 100_000:
             self.message["text"] = "The number of views must be a whole number from 1 to 100000."
             return

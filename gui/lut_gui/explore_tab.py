@@ -85,6 +85,11 @@ class ExploreTab(ttk.Frame):
             self.position = (self.explorer.length / 2, self.explorer.width / 2)
         self.show_tag()
 
+    def release(self):
+        """Lets go of the table files."""
+        self.close()
+        self.explorer = None
+
     def _empty(self, text: str):
         self._remove_robot()
         for ax in (self.map, self.image, self.trials):

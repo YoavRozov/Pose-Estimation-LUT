@@ -18,7 +18,9 @@ consecutive y, so entry e of run r has y index run_y[r] + (e - run_start[r]). To
 If partner_id is not 0, the table also serves that tag. Look it up with unchanged corners (and the gyro
 heading turned by 180 degrees), then return field_length - x, field_width - y and heading + 180 degrees.
 """
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
@@ -125,9 +127,19 @@ def build_table(theta_index, x_index, y_index, corners_px, info: dict) -> TagTab
 
 
 def write_table(path, table: TagTable):
-    with open(path, "wb") as f:
-        for part in (table.header, table.theta_start, table.run_start, table.run_x, table.run_y, table.corners):
-            f.write(part.tobytes())
+    """Writes to a temporary file first, so an interrupted run never leaves a damaged table."""
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        with open(temporary, "wb") as f:
+            for part in (table.header, table.theta_start, table.run_start, table.run_x, table.run_y, table.corners):
+                f.write(part.tobytes())
+        try:
+            os.replace(temporary, path)
+        except PermissionError:  # Windows doesn't allow replacing a file that is memory-mapped
+            raise OSError(f"Can't replace {path}: it's in use. Close the programs that have the tables open") from None
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def read_table(path) -> TagTable:

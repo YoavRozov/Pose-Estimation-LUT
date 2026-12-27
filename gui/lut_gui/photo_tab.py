@@ -66,6 +66,10 @@ class PhotoTab(ttk.Frame):
         else:
             self._clear(problem)
 
+    def release(self):
+        """Lets go of the table files."""
+        self.explorer = None
+
     def _clear(self, text: str):
         self.message["text"] = text
         self.results.delete(*self.results.get_children())

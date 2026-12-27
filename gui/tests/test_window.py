@@ -177,3 +177,42 @@ def test_placement_tab(app):
     app.placement.sides[1].use()
     wait_for(app, lambda: app.config_ok and app.changed)
     assert app.setup.camera_vars["pitch"].get() == "0"
+
+
+def test_generating_again_after_looking_at_the_tables(app_with_tables, monkeypatch):
+    """Windows can't overwrite tables that the other tabs still have open."""
+    app = app_with_tables
+    for tab in (app.explore, app.photo, app.explore):
+        app.tabs.select(tab)
+        app.update()
+        assert tab.explorer
+    app.tabs.select(app.generate)
+
+    def answer(*_, **__):
+        app.explore.refresh()  # opens the tables while the question is on the screen
+        return True
+    monkeypatch.setattr("tkinter.messagebox.askokcancel", answer)
+    app.generate.start()
+    app.tabs.select(app.explore)  # must not open the tables again while they are being written
+    app.update()
+    assert app.explore.explorer is None and "being generated" in app.explore.info["text"]
+    wait_for(app, lambda: app.generate.finished)
+    assert app.generate.succeeded, app.generate.log_text()
+    app.update()
+    assert app.explore.explorer  # shows the new tables by itself
+
+
+def test_generating_and_comparing_do_not_overlap(app_with_tables):
+    app = app_with_tables
+    app.tabs.select(app.compare)
+    app.update()
+    app.compare.samples.set("20")
+    app.compare.start()
+    app.generate.start()
+    assert app.generate.runner is None and "comparison" in app.generate.message["text"]
+    wait_for(app, lambda: app.compare.runner is None)
+    app.generate.start()
+    app.compare.start()
+    assert app.compare.runner is None and "being generated" in app.compare.message["text"]
+    app.generate.cancel()
+    wait_for(app, lambda: app.generate.finished)

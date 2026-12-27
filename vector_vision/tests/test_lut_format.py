@@ -1,5 +1,7 @@
 """The binary table format. The byte offsets here are what a C++ reader has to use."""
+import dataclasses
 import struct
+import sys
 
 import numpy as np
 import pytest
@@ -69,3 +71,28 @@ def test_other_files_and_truncated_files_are_rejected(tmp_path, corners):
     path.write_bytes(path.read_bytes()[:-1])
     with pytest.raises(ValueError, match="size"):
         read_table(path)
+
+
+def test_replacing_a_table_that_is_in_use(tmp_path, corners):
+    """Windows doesn't allow replacing a memory-mapped file: say so clearly and keep the old table."""
+    path = tmp_path / "t.lut"
+    table = build_table(IT, IX, IY, corners, INFO)
+    write_table(path, table)
+    in_use = read_table(path)
+    if sys.platform == "win32":
+        with pytest.raises(OSError, match="in use"):
+            write_table(path, table)
+    else:
+        write_table(path, table)
+    np.testing.assert_array_equal(in_use.corners, table.corners)
+    assert [p.name for p in tmp_path.iterdir()] == ["t.lut"]  # no temporary files left
+
+
+def test_interrupted_writing_keeps_the_old_table(tmp_path, corners):
+    path = tmp_path / "t.lut"
+    table = build_table(IT, IX, IY, corners, INFO)
+    write_table(path, table)
+    before = path.read_bytes()
+    with pytest.raises(AttributeError):
+        write_table(path, dataclasses.replace(table, corners=None))  # fails after the first parts are written
+    assert path.read_bytes() == before

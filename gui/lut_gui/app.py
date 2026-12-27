@@ -157,6 +157,8 @@ class App(tk.Tk):
     def load_tables(self, choice: ttk.Combobox) -> tuple:
         """(Explorer or None, why there is none, warning) for the camera chosen in a tab."""
         config = self.fill_cameras(choice)
+        if self.generate.runner:
+            return None, "The tables are being generated. They will show up here when that's done.", ""
         if not config:
             return None, "Fix the problems in the Setup tab first.", ""
         camera = config.find_camera(choice.get())
@@ -170,8 +172,13 @@ class App(tk.Tk):
         warning = f"⚠ Not made with the current settings: {status.text}" if status.state == "outdated" else ""
         return explorer, "", warning
 
+    def release_tables(self):
+        """Closes all table files: Windows can't replace them while they are open."""
+        self.explore.release()
+        self.photo.release()
+
     def tables_changed(self):
-        self.generate.refresh()
+        self._tab_changed()  # the shown tab may be waiting for the new tables
 
     def _close(self):
         if self.generate.runner and not messagebox.askyesno(

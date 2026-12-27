@@ -46,6 +46,6 @@ def main(argv=None) -> int:
         mode = VisualizationMode.COVERAGE if args.coverage else VisualizationMode.INTERACTIVE
         visualize_dataset(args.tag, args.config, mode, args.camera)
         return 0
-    except (ConfigError, LookupError, FileNotFoundError) as error:
+    except (ConfigError, LookupError, OSError) as error:
         print(f"Error: {error.args[0] if len(error.args) == 1 else error}", file=sys.stderr)
         return 2
