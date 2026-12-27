@@ -195,10 +195,12 @@ def draw_scene(ax, cam_pos, quat, robot_dims, fov_deg=60.0):
     ax.set_box_aspect((1, 1, 0.6))
 
 
-def format_quat_text(quat, cam_pos):
+def format_quat_text(quat, cam_pos, angles):
     x, y, z, w = quat
+    yaw, pitch, roll = angles
     return (
-        f"Camera offset (m): x={cam_pos[0]:+.3f}  y={cam_pos[1]:+.3f}  z={cam_pos[2]:+.3f}\n"
+        f"mount: {{x: {cam_pos[0]:.3f}, y: {cam_pos[1]:.3f}, z: {cam_pos[2]:.3f}, "
+        f"yaw: {yaw:.2f}, pitch: {pitch:.2f}, roll: {roll:.2f}}}\n"
         f"Quaternion (x,y,z,w): x={x:+.4f}  y={y:+.4f}  z={z:+.4f}  w={w:+.4f}\n"
         # f"WPILib Quaternion(w, x, y, z) ctor order:\n"
         # f"    new Quaternion({w:+.4f}, {x:+.4f}, {y:+.4f}, {z:+.4f})"
@@ -249,13 +251,14 @@ def run_interactive(robot_dims, fov_deg):
         quat = euler_to_quat(sliders["yaw"].val, sliders["pitch"].val, sliders["roll"].val)
         state["cam_pos"] = cam_pos
         state["quat"] = quat
+        state["angles"] = [sliders[k].val for k in ("yaw", "pitch", "roll")]
         draw_scene(ax, cam_pos, quat, robot_dims, fov_deg=fov_deg)
-        readout.set_text(format_quat_text(quat, cam_pos))
+        readout.set_text(format_quat_text(quat, cam_pos, state["angles"]))
         fig.canvas.draw_idle()
 
     def on_print(_event):
         print("\n--- Camera mount (printed) ---")
-        print(format_quat_text(state["quat"], state["cam_pos"]))
+        print(format_quat_text(state["quat"], state["cam_pos"], state["angles"]))
         print("-------------------------------\n")
 
     for s in sliders.values():
@@ -275,7 +278,7 @@ def run_headless(args, robot_dims):
     cam_pos = np.array([args.x, args.y, args.z])
     quat = euler_to_quat(args.yaw, args.pitch, args.roll)
 
-    print(format_quat_text(quat, cam_pos))
+    print(format_quat_text(quat, cam_pos, (args.yaw, args.pitch, args.roll)))
 
     if args.save:
         fig = plt.figure(figsize=(8, 6))

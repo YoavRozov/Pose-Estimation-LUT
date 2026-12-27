@@ -3,12 +3,18 @@ import warp as wp
 
 @wp.struct
 class AprilTag:
-    """An AprilTag's ID and the world-space positions of its 4 corners."""
+    """
+    An AprilTag's ID and the world-space positions of its 4 corners.
+
+    Labels are as seen by someone facing the tag (= in the image). This is the internal
+    order, which get_tag_normal's winding depends on. The generated table stores the
+    REVERSE of it (BR, BL, TL, TR), which is the order MosaicVision's detectors return.
+    """
     tag_id: wp.int32
-    corner0: wp.vec3  # convention: top-left
-    corner1: wp.vec3  # top-right
-    corner2: wp.vec3  # bottom-right
-    corner3: wp.vec3  # bottom-left
+    corner0: wp.vec3  # top-right
+    corner1: wp.vec3  # top-left
+    corner2: wp.vec3  # bottom-left
+    corner3: wp.vec3  # bottom-right
 
 
 @wp.func
@@ -35,15 +41,13 @@ def make_apriltag(tag_id: int, center: wp.vec3, rotation: wp.quat, tag_size: flo
     """
     half = tag_size / 2.0
 
-    # TODO: verify that the corners are defined in the same order as the AprilTag library's output.
-    # Tag is mounted vertically: local face lies in the XZ plane, with local
-    # +Y as the outward-facing normal. Z varies (top vs bottom edge of tag);
-    # X varies (left vs right), which then gets rotated by yaw (theta about Z).
+    # Local tag frame: +X points out of the face, +Z up. Someone facing the tag looks
+    # along -X, so local +Y is on their RIGHT.
     local_corners = [
-        wp.vec3(0.0, half, half),  # top-left
-        wp.vec3(0.0, -half, half),  # top-right
-        wp.vec3(0.0, -half, -half),  # bottom-right
-        wp.vec3(0.0, half, -half),  # bottom-left
+        wp.vec3(0.0, half, half),  # top-right
+        wp.vec3(0.0, -half, half),  # top-left
+        wp.vec3(0.0, -half, -half),  # bottom-left
+        wp.vec3(0.0, half, -half),  # bottom-right
     ]
 
     tag = AprilTag()
