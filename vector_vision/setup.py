@@ -9,6 +9,7 @@ setup(
     packages=find_packages(include=["vector_vision", "vector_vision.*"]),
     package_data={"vector_vision": ["field_layouts/*.json"]},
     install_requires=["matplotlib", "numpy", "opencv-python", "PyYAML", "scipy", "warp-lang"],
+    extras_require={"test": ["pytest"]},
     entry_points={"console_scripts": ["vector-vision=vector_vision.cli:main"]},
     python_requires=">=3.10",
 )
