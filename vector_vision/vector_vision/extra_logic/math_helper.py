@@ -108,7 +108,8 @@ def build_cam_to_robot(c2r_cfg: dict) -> wp.transform:
     """
     mounting = wp.transform(
         wp.vec3(*c2r_cfg["translation"]),
-        wp.quat(*c2r_cfg["rotation_quaternion"]),
+        # normalize: config values are rounded, and a non-unit quat skews the projection
+        wp.normalize(wp.quat(*c2r_cfg["rotation_quaternion"])),
     )
     optical_fix = wp.transform(wp.vec3(0.0, 0.0, 0.0), wp.quat(*_OPTICAL_FIX_QUAT))
     return wp.transform_multiply(mounting, optical_fix)

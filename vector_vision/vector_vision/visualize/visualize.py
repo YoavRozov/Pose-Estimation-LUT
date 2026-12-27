@@ -72,7 +72,7 @@ def plot_projection_crosscheck(tag: dict, cam_to_robot, cam_cfg: dict,
         [0, 0, 1],
     ])
 
-    corners_world = np.array([tag["corners"][0], tag["corners"][1], tag["corners"][2], tag["corners"][3]])
+    corners_world = np.array(tag["corners"][::-1])  # same BR, BL, TL, TR order as the kernel's output
     cv2_corners, _ = cv2.projectPoints(corners_world, rvec, tvec, camera_matrix, None)
     cv2_corners = cv2_corners.reshape(4, 2)
 

@@ -1,4 +1,8 @@
-field_layout_json: "D:/FRC/Programming/Repos/Pose-Estimation-LUT/table_generator/config/field_layouts/2026_field.json"
+# Welded field, as used by MosaicVision. For events on the AndyMark field, use 2026-rebuilt-andymark.json
+# and regenerate the tables.
+field_layout_json: "D:/FRC/Programming/Repos/Pose-Estimation-LUT/table_generator/config/field_layouts/2026-rebuilt-welded.json"
+# Tags 17-32 are left out on purpose: the lookup gets them from tags 1-16 by the field's 180-degree symmetry.
+tag_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
 camera:
   fx: 1027.045534

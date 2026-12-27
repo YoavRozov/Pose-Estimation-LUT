@@ -39,7 +39,8 @@ def sweep_tag_corners(
         fx, fy, cx, cy: wp.float32  camera intrinsic parameters
         img_w, img_h: wp.float32  image dimensions
         max_range: wp.float32  maximum range for range checks
-        out_corners: wp.array2d  output array of projected corner pixel coordinates (N, 8)
+        out_corners: wp.array2d  output array of projected corner pixel coordinates (N, 8),
+            as x0,y0..x3,y3 in BR, BL, TL, TR order
         out_valid: wp.array  output array of validity flags (N,)
     """
     tid = wp.tid()
@@ -78,7 +79,8 @@ def sweep_tag_corners(
         if corner_in_frame(pixel, img_w, img_h) == 0:
             valid = 0
 
-        out_corners[tid, 2 * i] = pixel[0]
-        out_corners[tid, 2 * i + 1] = pixel[1]
+        # reversed: the table stores BR, BL, TL, TR (see AprilTag)
+        out_corners[tid, 2 * (3 - i)] = pixel[0]
+        out_corners[tid, 2 * (3 - i) + 1] = pixel[1]
 
     out_valid[tid] = valid

@@ -1,31 +1,51 @@
-import h5py
-import h5py
+import os
+
 import numpy as np
 import warp as wp
 
 from extra_logic.config_loader import load_config
-from extra_logic.field_layout import load_field_layout
+from extra_logic.field_layout import load_field_layout, load_field_size
 from extra_logic.math_helper import build_cam_to_robot, compute_sweep_box, host_mirror, pick_sample_pose_near_tag, \
     run_single_pose_check
 from generator_kernel import sweep_tag_corners
+from lut_format import build_table, write_table
 from visualize.visualize import plot_field_layout, plot_sweep_regions, plot_projection_crosscheck
 
 
-def build_pose_grid(bounds: dict, grid: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Full rectangular grid over (x, y, theta). See note below on optimizing this."""
+def build_pose_grid(bounds: dict, grid: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray, tuple]:
+    """
+    Full rectangular grid as flat xs, ys, thetas, plus its (theta, x, y) shape.
+    Ordered by theta, x, y, which is the order the table format needs.
+    """
     xs_1d = np.arange(bounds["x_min"], bounds["x_max"], grid["xy_resolution"])
     ys_1d = np.arange(bounds["y_min"], bounds["y_max"], grid["xy_resolution"])
-    thetas_1d = np.arange(0.0, 360.0, grid["theta_resolution_deg"]) * np.pi / 180.0
+    thetas_1d = np.radians(np.arange(0.0, 360.0, grid["theta_resolution_deg"]))
 
-    xx, yy, tt = np.meshgrid(xs_1d, ys_1d, thetas_1d, indexing="ij")
-    return xx.ravel().astype(np.float32), yy.ravel().astype(np.float32), tt.ravel().astype(np.float32)
+    tt, xx, yy = np.meshgrid(thetas_1d, xs_1d, ys_1d, indexing="ij")
+    return xx.ravel().astype(np.float32), yy.ravel().astype(np.float32), tt.ravel().astype(np.float32), tt.shape
+
+
+def table_info(cfg: dict, tag_id: int, n_theta: int) -> dict:
+    """The table header fields that come from the config and the field map."""
+    field_length, field_width = load_field_size(cfg["field_layout_json"])
+    camera = {k: cfg["camera"][k] for k in ("fx", "fy", "cx", "cy", "image_width", "image_height")}
+    mount = cfg["cam_to_robot"]
+    return camera | {
+        "tag_id": tag_id, "n_theta": n_theta,
+        "x_min": cfg["field_bounds"]["x_min"], "y_min": cfg["field_bounds"]["y_min"],
+        "xy_resolution": cfg["grid"]["xy_resolution"],
+        "theta_resolution_deg": cfg["grid"]["theta_resolution_deg"],
+        "field_length": field_length, "field_width": field_width,
+        "cam_to_robot": mount["translation"] + mount["rotation_quaternion"],
+        "field_layout": os.path.basename(cfg["field_layout_json"]),
+    }
 
 
 def generate_lut(config_path: str):
     wp.init()
     cfg = load_config(config_path)
     cam_cfg = cfg["camera"]
-    tags = load_field_layout(cfg["field_layout_json"], cam_cfg["tag_size"])
+    tags = load_field_layout(cfg["field_layout_json"], cam_cfg["tag_size"], cfg["tag_ids"])
     cam_to_robot = build_cam_to_robot(cfg["cam_to_robot"])
 
     # --- VISUAL CHECKPOINT 1: field layout ---
@@ -49,7 +69,7 @@ def generate_lut(config_path: str):
         print("Aborted. Fix the flagged issue and re-run.")
         return
 
-    xs_np, ys_np, thetas_np = build_pose_grid(cfg["field_bounds"], cfg["grid"])
+    xs_np, ys_np, thetas_np, grid_shape = build_pose_grid(cfg["field_bounds"], cfg["grid"])
     n = len(xs_np)
     print(f"Grid size: {n:,} poses per tag")
 
@@ -77,11 +97,9 @@ def generate_lut(config_path: str):
         n_valid = valid_mask.sum()
         print(f"Tag {tag_id}: {n_valid:,} / {n:,} valid poses")
 
-        corners_np = out_corners.numpy()[valid_mask]
-        poses_np = np.stack([xs_np, ys_np, thetas_np], axis=1)[valid_mask]
+        indices = np.unravel_index(np.flatnonzero(valid_mask), grid_shape)
+        table = build_table(*indices, out_corners.numpy()[valid_mask], table_info(cfg, tag_id, grid_shape[0]))
 
-        out_path = f"{cfg['output_dir']}/tag_{tag_id}.h5"
-        with h5py.File(out_path, "w") as f:
-            f.create_dataset("poses", data=poses_np, compression="gzip")
-            f.create_dataset("corners", data=corners_np, compression="gzip")
+        out_path = f"{cfg['output_dir']}/tag_{tag_id}.lut"
+        write_table(out_path, table)
         print(f"  -> wrote {out_path}")

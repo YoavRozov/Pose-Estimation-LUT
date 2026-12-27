@@ -1,6 +1,5 @@
 from enum import Enum
 
-import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.widgets import Slider
@@ -8,6 +7,7 @@ from scipy.spatial import cKDTree
 
 from extra_logic.config_loader import load_config
 from extra_logic.field_layout import load_field_layout
+from lut_format import read_table
 
 
 class VisualizationMode(Enum):
@@ -16,11 +16,8 @@ class VisualizationMode(Enum):
 
 
 def load_dataset(tag_id: int, data_dir: str):
-    path = f"{data_dir}/tag_{tag_id}.h5"
-    with h5py.File(path, "r") as f:
-        poses = f["poses"][:]  # (N, 3) -> x, y, theta
-        corners = f["corners"][:]  # (N, 8)
-    return poses, corners
+    table = read_table(f"{data_dir}/tag_{tag_id}.lut")
+    return table.poses(), table.corners_px()  # (N, 3) x, y, theta and (N, 8)
 
 
 # ---------------- COVERAGE (static) ----------------
@@ -181,7 +178,7 @@ def visualize_dataset(tag: int, config_path: str, mode=VisualizationMode.INTERAC
     max_range = cam_cfg["max_range"]
     data_dir = cfg["output_dir"]
 
-    tags = load_field_layout(cfg["field_layout_json"], cam_cfg["tag_size"])
+    tags = load_field_layout(cfg["field_layout_json"], cam_cfg["tag_size"], cfg["tag_ids"])
     if tag not in tags:
         raise ValueError(f"Tag {tag} not found in field layout "
                          f"({cfg['field_layout_json']}). Available IDs: {sorted(tags.keys())}")
