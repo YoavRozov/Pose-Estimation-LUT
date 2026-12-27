@@ -65,6 +65,26 @@ class TagTable:
             np.radians(theta * h["theta_resolution_deg"]),
         ])
 
+    def indices(self, entry: int) -> tuple[int, int, int]:
+        """(theta, x, y) grid indices of an entry."""
+        run = int(np.searchsorted(self.run_start, np.uint32(entry), side="right")) - 1
+        theta = int(np.searchsorted(self.theta_start, np.uint32(run), side="right")) - 1
+        return theta, int(self.run_x[run]), int(self.run_y[run]) + entry - int(self.run_start[run])
+
+    def find(self, theta: int, x: int, y: int):
+        """The entry at the given grid indices, or None if the table has none there."""
+        if not (0 <= x <= UINT16_MAX and 0 <= y <= UINT16_MAX):
+            return None
+        theta %= int(self.header["n_theta"])  # headings wrap around
+        first, last = int(self.theta_start[theta]), int(self.theta_start[theta + 1])
+        # typed scalars keep numpy from converting the whole array
+        low, high = (first + int(np.searchsorted(self.run_x[first:last], np.uint16(x), side=s)) for s in ("left", "right"))
+        run = low + int(np.searchsorted(self.run_y[low:high], np.uint16(y), side="right")) - 1
+        if run < low:
+            return None
+        entry = int(self.run_start[run]) + y - int(self.run_y[run])
+        return entry if entry < self.run_start[run + 1] else None
+
     def corners_px(self) -> np.ndarray:
         """(N, 8) corner pixels of all entries."""
         return (self.corners / self.header["corner_scale"] - self.header["corner_offset"]).astype(np.float32)

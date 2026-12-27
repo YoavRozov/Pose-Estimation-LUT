@@ -125,7 +125,7 @@ def test_lookup_returns_the_real_field_pose(table, tag_id, use_gyro):
         if tag_id > 16:  # the robot really stands on the other half of the field
             x, y, theta = 16.541 - x, 8.069 - y, theta + math.pi
         corners, valid = project(full_map[tag_id], (x, y, theta))
-        result = table.lookup(tag_id, corners[0], heading=theta if use_gyro else None)
+        result = table.lookup(tag_id, corners[0], heading=theta if use_gyro else None, refine=False)
         assert (result.x, result.y) == pytest.approx((x, y), abs=1e-3)
         assert angle_error(result.heading, theta) < 1e-3
         assert -math.pi <= result.heading <= math.pi

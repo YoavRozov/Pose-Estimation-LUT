@@ -46,6 +46,18 @@ class Config:
     def field_bounds(self) -> dict:
         return {"x_min": 0.0, "x_max": self.field_length, "y_min": 0.0, "y_max": self.field_width}
 
+    def find_camera(self, name: str = None) -> CameraConfig:
+        """`name` is only needed if the config has several cameras."""
+        names = ", ".join(camera.name for camera in self.cameras)
+        if name is None:
+            if len(self.cameras) > 1:
+                raise LookupError(f"The config has several cameras, choose one: {names}")
+            return self.cameras[0]
+        for camera in self.cameras:
+            if camera.name == name:
+                return camera
+        raise LookupError(f"No camera named {name!r}. Cameras: {names}")
+
     def camera_dir(self, camera: CameraConfig) -> Path:
         return self.output_dir / camera.name
 

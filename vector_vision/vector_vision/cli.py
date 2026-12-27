@@ -2,7 +2,8 @@
 import argparse
 import sys
 
-from .extra_logic.config_loader import ConfigError
+from .compare import print_comparison
+from .extra_logic.config_loader import ConfigError, load_config
 from .lut_generator import generate_lut
 from .visualize import VisualizationMode, visualize_dataset
 
@@ -21,10 +22,19 @@ def main(argv=None) -> int:
     view.add_argument("--camera", help="camera name; only needed if the config has several")
     view.add_argument("--coverage", action="store_true", help="show the coverage heatmap instead of the sliders")
 
+    compare = commands.add_parser("compare", help="compare the tables with PnP on simulated views")
+    compare.add_argument("config", help="path to the robot's YAML config")
+    compare.add_argument("--camera", help="camera name; only needed if the config has several")
+    compare.add_argument("--samples", type=int, default=1000)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
             return 0 if generate_lut(args.config, assume_yes=args.yes) else 1
+        if args.command == "compare":
+            config = load_config(args.config)
+            print_comparison(config, config.find_camera(args.camera), args.samples)
+            return 0
         mode = VisualizationMode.COVERAGE if args.coverage else VisualizationMode.INTERACTIVE
         visualize_dataset(args.tag, args.config, mode, args.camera)
         return 0

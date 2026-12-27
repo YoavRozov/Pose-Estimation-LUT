@@ -100,6 +100,11 @@ def matrix_to_quat_xyzw(R: np.ndarray) -> np.ndarray:
 _OPTICAL_FIX_QUAT = matrix_to_quat_xyzw(_BODY_TO_OPTICAL_MATRIX.T)
 
 
+def wrap_angle(angle):
+    """To [-pi, pi)."""
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
 def euler_to_quat(yaw_deg: float, pitch_deg: float, roll_deg: float) -> tuple:
     """
     Yaw, then pitch, then roll in degrees -> quaternion (x, y, z, w), in WPILib's convention:
@@ -111,6 +116,27 @@ def euler_to_quat(yaw_deg: float, pitch_deg: float, roll_deg: float) -> tuple:
             cr * sp * cy + sr * cp * sy,
             cr * cp * sy - sr * sp * cy,
             cr * cp * cy + sr * sp * sy)
+
+
+def tilt_jacobian(corners_px, fx, fy, cx, cy, quaternion) -> np.ndarray:
+    """
+    (8, 2) change of the corner pixels per radian of robot roll and pitch. `quaternion` is the camera's
+    mount. Leaves out that the camera also moves slightly, which matters far less than its rotation.
+    """
+    u, v = ((np.asarray(corners_px, dtype=np.float64).reshape(4, 2) - [cx, cy]) / [fx, fy]).T
+    rotation = quat_to_rotmat(np.asarray(quaternion, dtype=np.float64)) @ _BODY_TO_OPTICAL_MATRIX.T  # camera -> robot
+    rays = np.column_stack([u, v, np.ones(4)]) @ rotation.T
+    columns = []
+    for axis in np.eye(3)[:2]:
+        d = -np.cross(axis, rays) @ rotation
+        columns.append(np.column_stack([fx * (d[:, 0] - u * d[:, 2]), fy * (d[:, 1] - v * d[:, 2])]).reshape(8))
+    return np.column_stack(columns)
+
+
+def corner_precision(corner_std: float, tilt_std: float, *camera) -> np.ndarray:
+    """(8, 8) inverse covariance of the corners, from detection noise and robot tilt. camera: see tilt_jacobian."""
+    tilt = tilt_jacobian(*camera) * tilt_std
+    return np.linalg.inv(corner_std ** 2 * np.eye(8) + tilt @ tilt.T)
 
 
 def build_cam_to_robot(position, quaternion) -> wp.transform:
