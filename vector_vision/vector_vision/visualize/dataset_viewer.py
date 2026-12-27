@@ -172,12 +172,7 @@ def get_tag_center(tags: dict, tag_id: int) -> tuple:
 def visualize_dataset(tag: int, config_path, mode=VisualizationMode.INTERACTIVE, camera_name: str = None):
     """camera_name is only needed if the config has several cameras."""
     config = load_config(config_path)
-    names = [camera.name for camera in config.cameras]
-    if camera_name is None and len(names) > 1:
-        raise LookupError(f"The config has several cameras, choose one: {', '.join(names)}")
-    if camera_name is not None and camera_name not in names:
-        raise LookupError(f"No camera named {camera_name!r}. Cameras: {', '.join(names)}")
-    camera = config.cameras[names.index(camera_name) if camera_name else 0]
+    camera = config.find_camera(camera_name)
 
     tags = load_field_layout(config.field_path, config.tag_size)
     if tag not in tags:

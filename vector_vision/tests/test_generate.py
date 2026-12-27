@@ -67,7 +67,7 @@ def test_each_camera_gets_its_own_tables(settings, write_config, tmp_path):
         x, y, theta = table.tables[4].poses()[5]
         x, y, theta = 16.541 - x, 8.069 - y, theta + math.pi
         mount = build_cam_to_robot(camera.position, camera.quaternion)
-        result = table.lookup(20, run_single_pose_check(full_map[20], mount, camera, (x, y, theta)))
+        result = table.lookup(20, run_single_pose_check(full_map[20], mount, camera, (x, y, theta)), refine=False)
         assert (result.x, result.y) == pytest.approx((x, y), abs=1e-3)
 
 
