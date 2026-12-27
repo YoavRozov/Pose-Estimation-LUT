@@ -12,7 +12,9 @@ from .math_helper import euler_to_quat
 
 
 class ConfigError(ValueError):
-    pass
+    def __init__(self, message: str, problems: list = None):
+        super().__init__(message)
+        self.problems = problems or [message]
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,12 @@ def load_config(path) -> Config:
         raise ConfigError(f"Config file not found: {path}") from None
     except yaml.YAMLError as error:
         raise ConfigError(f"{path} is not valid YAML: {error}") from None
+    return parse_config(data, path.parent, str(path))
 
+
+def parse_config(data, base_dir, source: str = "the config") -> Config:
+    """Checks settings that are already loaded. Relative paths in them start at `base_dir`."""
+    base_dir = Path(base_dir).resolve()
     errors = []
     root = _Section(data, "", errors)
 
@@ -142,7 +149,7 @@ def load_config(path) -> Config:
     field = root.text("field")
     if field:
         try:
-            field_path = find_field_path(field, path.parent)
+            field_path = find_field_path(field, base_dir)
             length, width = load_field_size(field_path)
         except FileNotFoundError as error:
             root.problem("field", str(error))
@@ -152,7 +159,7 @@ def load_config(path) -> Config:
             root.problem("field", f"{field_path} is not valid JSON: {error}")
 
     tag_size = root.number("tag_size", positive=True)
-    output_dir = path.parent / root.text("output_dir")
+    output_dir = base_dir / root.text("output_dir")
 
     use_symmetry = True
     if "use_symmetry" in root.data:
@@ -181,6 +188,6 @@ def load_config(path) -> Config:
     root.finish()
 
     if errors:
-        raise ConfigError(f"Problems in {path}:\n" + "\n".join(f"  - {e}" for e in errors))
+        raise ConfigError(f"Problems in {source}:\n" + "\n".join(f"  - {e}" for e in errors), errors)
     return Config(field_path, length, width, tag_size, output_dir.resolve(), use_symmetry,
                   xy_resolution, theta_resolution, cameras)

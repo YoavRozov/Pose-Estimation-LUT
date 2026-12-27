@@ -1,3 +1,4 @@
+import json
 import math
 from pathlib import Path
 
@@ -67,3 +68,14 @@ def test_flat_floor_solver_survives_a_diverging_solution():
     view = simulate_views(camera, 241, corner_std=0.3, heading_std=math.radians(0.5), tilt_std=math.radians(0.5))[240]
     x, y, _ = solve_constrained(camera, view.tag_id, view.corners)
     assert math.hypot(x - view.pose[0], y - view.pose[1]) < 0.3
+
+
+def test_compare_command_as_json(settings, write_config, capsys):
+    path = str(write_config(settings))
+    main(["generate", path, "--yes"])
+    capsys.readouterr()
+    assert main(["compare", path, "--samples", "20", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert len(result) == 4
+    for scores in result.values():
+        assert {"method", "median_cm", "p95_cm", "heading_p95_deg", "median_ms", "failed"} == set(scores[0])

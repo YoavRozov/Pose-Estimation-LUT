@@ -14,7 +14,7 @@ class LookupResult(NamedTuple):
     x: float  # meters, WPILib field frame
     y: float
     heading: float  # radians, in [-pi, pi)
-    error_px: float  # RMS pixel distance per corner between the query and the result
+    error_px: float  # RMS pixel distance per corner between the query and the result, without what robot tilt explains
     x_std: float = math.inf  # standard deviations; infinite if no fit was possible
     y_std: float = math.inf
     heading_std: float = math.inf
@@ -171,9 +171,10 @@ class LookupTable:
         slope = jacobian + (hessian * step[None, :, None]).sum(axis=1).T
         residual = query_px - center - (jacobian + slope) @ step / 2
         # corners that fit worse than noise and tilt explain make the result less certain (8 values, 3 unknowns)
-        excess = max(1.0, float(residual @ precision @ residual) / 5)
+        misfit = float(residual @ precision @ residual)
+        excess = max(1.0, misfit / 5)
         stds = np.sqrt(np.diag(np.linalg.inv(information)) * excess) * cell
-        error_px = math.sqrt(float(residual @ residual)) / 2.0
+        error_px = math.sqrt(misfit) * corner_std / 2.0  # the plain pixel distance if tilt_std is 0
         return origin + (index + step) * cell, error_px, tuple(float(s) for s in stds)
 
     @staticmethod

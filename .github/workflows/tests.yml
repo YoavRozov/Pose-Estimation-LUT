@@ -42,6 +42,14 @@ jobs:
       - name: Tests
         run: pytest vector_vision/tests
 
+      - name: GUI tests
+        if: runner.os != 'Linux'
+        run: pytest gui/tests
+
+      - name: GUI tests on a virtual display
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pytest gui/tests
+
       # The tests use the checkout, so also run the installed command from another folder
       - name: Generate coarse tables with the installed package
         run: |

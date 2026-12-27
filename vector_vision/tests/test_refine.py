@@ -168,3 +168,14 @@ def test_tilt_allowance_keeps_errors_small_and_std_devs_honest(table, tag_id):
     assert np.median(allowed) < np.median(ignored) / 2
     spread = np.percentile(np.abs(scaled), 68.3, axis=0)
     assert (spread > 0.7).all() and (spread < 1.3).all(), spread
+
+
+def test_pixel_error_ignores_tilt_but_not_a_wrong_shape(table):
+    from vector_vision.compare import CameraModel
+    model, pose = CameraModel(CONFIG, CAM), (8.53, 4.21, 0.03)
+    tilt = cv2.Rodrigues(np.radians([0.5, 0.5, 0.0]))[0]
+    tilted = model.project(4, pose, tilt).reshape(8)
+    wrong_shape = model.project(4, pose).reshape(8) + 5 * np.array([1, -1, -1, 1, 1, 1, -1, -1])
+    assert np.abs(tilted - model.project(4, pose).reshape(8)).max() > 5
+    assert table.lookup(4, tilted, heading=pose[2]).error_px < 0.5
+    assert table.lookup(4, wrong_shape, heading=pose[2]).error_px > 3

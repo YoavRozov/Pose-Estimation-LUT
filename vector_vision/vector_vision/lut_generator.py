@@ -71,10 +71,11 @@ def show_check_plots(tags: dict, config: Config):
         plot_projection_crosscheck(mirrored[tag_id], mount, camera, (x, y, theta), corners)
 
 
-def generate_lut(config_path, assume_yes: bool = False) -> bool:
+def generate_lut(config_path, assume_yes: bool = False, dry_run: bool = False) -> bool:
     """
     Generates `<output_dir>/<camera name>/tag_<id>.lut` for every camera in the config.
     assume_yes: skip the check plots and the confirmation.
+    dry_run: only print what would be generated and the estimated size.
     Returns False if the user declined.
     """
     config = load_config(config_path)
@@ -97,6 +98,8 @@ def generate_lut(config_path, assume_yes: bool = False) -> bool:
     print(f"Grid size: {n:,} poses per tag, {len(tags)} tags, {len(config.cameras)} camera(s)")
     print(f"Estimated size: {estimate_size_mb(tags, config, grid):.1f} MB in {config.output_dir}")
 
+    if dry_run:
+        return True
     if not assume_yes:
         show_check_plots(tags, config)
         confirm = input("\nDo all the plots look correct? Type 'yes' to generate the tables: ").strip().lower()

@@ -117,3 +117,10 @@ def test_cli_view(settings, write_config, monkeypatch, capsys):
     capsys.readouterr()
     assert main(["view", path, "--tag", "21"]) == 2
     assert "tag 5" in capsys.readouterr().err  # 21 is stored as its partner
+
+
+def test_dry_run_prints_the_size_and_writes_nothing(settings, write_config, tmp_path, capsys):
+    assert main(["generate", str(write_config(settings)), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Estimated size" in out and "16 tags" in out
+    assert not (tmp_path / "tables").exists()
