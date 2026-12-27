@@ -164,6 +164,14 @@ class SetupTab(ttk.Frame):
             self._select(max(0, self.selected - 1))
             self.on_change()
 
+    def set_mount(self, camera_name: str, mount: dict):
+        """Changes a camera's mount from outside this tab."""
+        for index, camera in enumerate(self.settings["cameras"]):
+            if camera.get("name") == camera_name:
+                camera["mount"] = dict(mount)
+                self._select(index)
+                self.on_change()
+
     def _browse_field(self):
         path = filedialog.askopenfilename(parent=self, title="Field map", initialdir=self.get_folder(),
                                           filetypes=[("WPILib field map", "*.json")])

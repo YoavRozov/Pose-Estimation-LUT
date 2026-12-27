@@ -70,7 +70,12 @@ python gui/main.py
 ```
 1. **Setup:** fill in the field, grid and cameras. Mistakes are shown while you type.
 2. **Generate:** shows which tables are missing or outdated, and generates them.
-3. **Explore:** shows where on the field each tag can be seen from. Click to place the robot and see the camera's view.
+3. **Explore:** shows where on the field each tag can be seen from. Click to place the robot, and see the camera's view and how accurate simulated lookups are from there.
+
+Three more tabs are for trying things out:
+- **Photo:** finds the tags in a photo from the robot's camera and shows the pose from each. For a real photo, also choose the `camera_calibration.npz` file that `camera_calibration.py` writes, so that the lens distortion is removed. Without a photo, try a simulated one.
+- **Compare with PnP:** runs `vector-vision compare` and charts the results.
+- **Camera placement:** shows how much of the field two mounts cover, side by side, without generating tables.
 
 It needs tkinter, which comes with Python on Windows and macOS (on Ubuntu: `sudo apt install python3-tk`). Saving from the window rewrites the YAML file, so comments you added yourself are lost.
 
@@ -93,7 +98,7 @@ if result is not None:
 - **`heading`** is optional, but makes the result much more reliable.
 - **Standard deviations** come from the fit. They depend on how noisy you say the inputs are: `corner_std`, `heading_std` and `tilt_std`. They are infinite in the rare case that no fit is possible.
 - **`tilt_std`** covers the robot leaning and errors in the camera's mount angles. If you're not sure how exact your mount is, set it higher.
-- **`error_px`** is how far the match is from the detected corners. Reject high values, especially near the edges of the image.
+- **`error_px`** is how far the match is from the detected corners, leaving out what robot tilt explains. Reject high values, especially near the edges of the image.
 
 For other languages, the files are flat and can be memory-mapped. Their layout is described in [`lut_format.py`](vector_vision/vector_vision/lut_format.py), and [`lookup.py`](vector_vision/vector_vision/lookup.py) shows how to search them.
 

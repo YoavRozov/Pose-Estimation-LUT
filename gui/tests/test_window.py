@@ -3,11 +3,13 @@ import os
 import sys
 import time
 
+import cv2
 import pytest
 import yaml
 
 from lut_gui.app import App
 from lut_gui.settings import to_yaml
+from vector_vision import generate_lut
 
 
 @pytest.fixture(scope="session")
@@ -37,7 +39,7 @@ def app(window, settings, tmp_path, monkeypatch):
     assert not errors
 
 
-def wait_for(app, condition, timeout=90):
+def wait_for(app, condition, timeout=30):
     end = time.time() + timeout
     while not condition():
         assert time.time() < end, "timed out"
@@ -106,3 +108,72 @@ def test_cancel_stops_the_process(app):
     wait_for(app, lambda: app.generate.finished)
     assert not app.generate.succeeded
     assert app.generate.runner is None
+
+
+@pytest.fixture
+def app_with_tables(app):
+    app.setup.grid_vars["xy_resolution"].set("0.2")
+    app.setup.grid_vars["theta_resolution_deg"].set("5")
+    wait_for(app, lambda: app.config_ok and app.config_ok.xy_resolution == 0.2)
+    assert app.save()
+    generate_lut(app.path, assume_yes=True)
+    return app
+
+
+def test_explore_shows_simulated_lookups(app_with_tables):
+    app, explore = app_with_tables, app_with_tables.explore
+    app.tabs.select(explore)
+    app.update()
+    explore.tag_choice.set("All tags")
+    explore.heading.set(0)
+    explore.set_pose(8.5, 4.0)
+    wait_for(app, lambda: "simulated lookups" in explore.trials.get_title(loc="left"))
+    explore.noise["corner"].set("abc")
+    wait_for(app, lambda: "number" in explore.trials.get_title(loc="left"))
+    explore.noise["corner"].set("0.3")
+    explore.set_pose(8.5, 4.0)
+    wait_for(app, lambda: "simulated lookups" in explore.trials.get_title(loc="left"))
+
+
+def test_photo_tab(app_with_tables, tmp_path):
+    app = app_with_tables
+    app.explore.position = (8.5, 4.0)
+    app.explore.heading.set(0)
+    app.tabs.select(app.photo)
+    app.update()
+    app.photo.simulate()
+    rows = [app.photo.results.item(i)["values"] for i in app.photo.results.get_children()]
+    assert {str(row[0]) for row in rows} >= {"3", "4"}
+    path = tmp_path / "photo.png"
+    path.write_bytes(cv2.imencode(".png", app.photo.image)[1].tobytes())
+    app.photo.open_image(path)
+    assert "photo.png" in app.photo.message["text"]
+    app.photo.gyro.set("abc")
+    app.photo.analyse()
+    assert "number" in app.photo.message["text"]
+    app.photo.gyro.set("0")
+    app.photo.analyse()
+    assert len(app.photo.results.get_children()) >= 2
+
+
+def test_compare_tab(app_with_tables):
+    app = app_with_tables
+    app.tabs.select(app.compare)
+    app.update()
+    app.compare.samples.set("20")
+    app.compare.start()
+    wait_for(app, lambda: app.compare.runner is None)
+    assert len(app.compare.table.get_children()) == 19, app.compare.message["text"]
+
+
+def test_placement_tab(app):
+    app.tabs.select(app.placement)
+    app.update()
+    assert app.placement.sides[0].variables["pitch"].get() == "-26.8"
+    app.placement.sides[1].variables["pitch"].set("0")
+    app.placement.show()
+    assert "%" in app.placement.sides[0].summary["text"]
+    assert app.placement.sides[0].summary["text"] != app.placement.sides[1].summary["text"]
+    app.placement.sides[1].use()
+    wait_for(app, lambda: app.config_ok and app.changed)
+    assert app.setup.camera_vars["pitch"].get() == "0"

@@ -6,9 +6,13 @@ import yaml
 
 from vector_vision.extra_logic.config_loader import ConfigError, parse_config
 
+from .compare_tab import CompareTab
 from .explore_tab import ExploreTab
+from .explorer import Explorer
 from .generate_tab import GenerateTab
-from .settings import move_settings, new_settings, read_settings, to_yaml
+from .photo_tab import PhotoTab
+from .placement_tab import PlacementTab
+from .settings import move_settings, new_settings, read_settings, table_status, to_yaml
 from .setup_tab import SetupTab
 
 FILE_TYPES = [("Robot config", "*.yaml *.yml")]
@@ -36,7 +40,11 @@ class App(tk.Tk):
         self.setup = SetupTab(self.tabs, self._edited, self.folder)
         self.generate = GenerateTab(self.tabs, self)
         self.explore = ExploreTab(self.tabs, self)
-        for tab, name in ((self.setup, "1. Setup"), (self.generate, "2. Generate"), (self.explore, "3. Explore")):
+        self.photo = PhotoTab(self.tabs, self)
+        self.compare = CompareTab(self.tabs, self)
+        self.placement = PlacementTab(self.tabs, self)
+        for tab, name in ((self.setup, "1. Setup"), (self.generate, "2. Generate"), (self.explore, "3. Explore"),
+                          (self.photo, "Photo"), (self.compare, "Compare with PnP"), (self.placement, "Camera placement")):
             self.tabs.add(tab, text=name)
         self.tabs.bind("<<NotebookTabChanged>>", self._tab_changed)
         self.protocol("WM_DELETE_WINDOW", self._close)
@@ -133,10 +141,34 @@ class App(tk.Tk):
 
     def _tab_changed(self, _=None):
         current = self.tabs.nametowidget(self.tabs.select()) if self.tabs.select() else None
-        if current in (self.generate, self.explore):
+        if current not in (None, self.setup):
             if self.check_job:
                 return self._check()  # apply an edit made just before switching
             current.refresh()
+
+    def fill_cameras(self, choice: ttk.Combobox):
+        """Offers the current cameras in a tab's camera list. Returns the config, or None if it has problems."""
+        names = [camera.name for camera in self.config_ok.cameras] if self.config_ok else []
+        choice["values"] = names
+        if choice.get() not in names:
+            choice.set(names[0] if names else "")
+        return self.config_ok
+
+    def load_tables(self, choice: ttk.Combobox) -> tuple:
+        """(Explorer or None, why there is none, warning) for the camera chosen in a tab."""
+        config = self.fill_cameras(choice)
+        if not config:
+            return None, "Fix the problems in the Setup tab first.", ""
+        camera = config.find_camera(choice.get())
+        status = table_status(config, camera)
+        if status.state == "missing":
+            return None, "This camera has no tables yet. Create them in the Generate tab.", ""
+        try:
+            explorer = Explorer(config, camera)
+        except (ValueError, LookupError, FileNotFoundError) as error:
+            return None, f"The tables can't be read: {error}", ""
+        warning = f"⚠ Not made with the current settings: {status.text}" if status.state == "outdated" else ""
+        return explorer, "", warning
 
     def tables_changed(self):
         self.generate.refresh()
@@ -150,6 +182,8 @@ class App(tk.Tk):
 
     def destroy(self):
         self.generate.close()
+        self.compare.close()
+        self.explore.close()
         if self.check_job:
             self.after_cancel(self.check_job)
         super().destroy()

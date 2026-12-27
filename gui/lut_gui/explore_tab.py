@@ -3,16 +3,18 @@ import tkinter as tk
 from tkinter import ttk
 
 import numpy as np
-from matplotlib.patches import Rectangle
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+from matplotlib.figure import Figure
+from matplotlib.patches import Ellipse, Rectangle
 
 from vector_vision.extra_logic.field_layout import load_field_layout
 from vector_vision.extra_logic.math_helper import host_mirror
 
-from .explorer import Explorer
-from .settings import table_status
-from .style import BLUE, COVERAGE, INK, MUTED, ORANGE, draw_field, make_canvas, style_axes
+from .settings import parse_value
+from .style import BLUE, COVERAGE, FAINT, INK, MUTED, ORANGE, draw_field, style_axes
 
 ALL_TAGS = "All tags"
+TRIALS = 30
 
 
 class ExploreTab(ttk.Frame):
@@ -22,7 +24,7 @@ class ExploreTab(ttk.Frame):
         super().__init__(parent, padding=10)
         self.app = app
         self.explorer, self.position = None, None
-        self.robot, self.counts = [], None
+        self.robot, self.counts, self.trial_job = [], None, None
 
         bar = ttk.Frame(self)
         bar.pack(fill="x")
@@ -43,31 +45,37 @@ class ExploreTab(ttk.Frame):
 
         self.info = ttk.Label(self)
         self.info.pack(side="bottom", fill="x", pady=(6, 0))
-        self.canvas, (self.map, self.image) = make_canvas(self, (1.5, 1))
+        noise = ttk.Frame(self)
+        noise.pack(fill="x", pady=(6, 0))
+        ttk.Label(noise, text="Simulated lookups with").pack(side="left")
+        self.noise = {}
+        for key, value, text in (("corner", "0.3", "px corner noise,"), ("gyro", "0.5", "° gyro noise,"),
+                                 ("tilt", "0.5", "° robot tilt")):
+            self.noise[key] = tk.StringVar(self, value)
+            self.noise[key].trace_add("write", lambda *_: self._schedule_trials())
+            ttk.Entry(noise, textvariable=self.noise[key], width=6).pack(side="left", padx=(8, 3))
+            ttk.Label(noise, text=text).pack(side="left")
+        self.use_gyro = tk.BooleanVar(self, True)
+        ttk.Checkbutton(noise, text="Use the gyro", variable=self.use_gyro, command=self._schedule_trials).pack(
+            side="left", padx=14)
+
+        figure = Figure(facecolor="white")
+        layout = figure.add_gridspec(2, 2, width_ratios=(1.5, 1), height_ratios=(1, 1.05), left=0.05, right=0.985,
+                                     top=0.95, bottom=0.09, wspace=0.13, hspace=0.3)
+        self.map, self.image, self.trials = (figure.add_subplot(cell) for cell in (layout[:, 0], layout[0, 1], layout[1, 1]))
+        for ax in (self.map, self.image, self.trials):
+            ax.set_anchor("N")
+        self.canvas = FigureCanvasTkAgg(figure, self)
         self.canvas.get_tk_widget().pack(fill="both", expand=True, pady=(8, 0))
         self.canvas.mpl_connect("button_press_event", self._mouse)
         self.canvas.mpl_connect("motion_notify_event", self._mouse)
 
     def refresh(self):
         """Loads the chosen camera's tables again."""
-        config, self.explorer = self.app.config_ok, None
-        self.warning["text"] = ""
-        names = [camera.name for camera in config.cameras] if config else []
-        self.camera_choice["values"] = names
-        if self.camera_choice.get() not in names:
-            self.camera_choice.set(names[0] if names else "")
-        if not config:
-            return self._empty("Fix the problems in the Setup tab first.")
-        camera = config.find_camera(self.camera_choice.get())
-        status = table_status(config, camera)
-        if status.state == "missing":
-            return self._empty("This camera has no tables yet. Create them in the Generate tab.")
-        try:
-            self.explorer = Explorer(config, camera)
-        except (ValueError, LookupError, FileNotFoundError) as error:
-            return self._empty(f"The tables can't be read: {error}")
-        if status.state == "outdated":
-            self.warning["text"] = f"⚠ Not made with the current settings: {status.text}"
+        self.explorer, problem, self.warning["text"] = self.app.load_tables(self.camera_choice)
+        if not self.explorer:
+            return self._empty(problem)
+        config = self.app.config_ok
         self.tags = host_mirror(load_field_layout(config.field_path, config.tag_size))
         choices = [ALL_TAGS] + [str(tag_id) for tag_id in self.explorer.tag_ids]
         self.tag_choice["values"] = choices
@@ -79,7 +87,7 @@ class ExploreTab(ttk.Frame):
 
     def _empty(self, text: str):
         self._remove_robot()
-        for ax in (self.map, self.image):
+        for ax in (self.map, self.image, self.trials):
             ax.clear()
             ax.set_axis_off()
         self.info["text"] = text
@@ -128,6 +136,7 @@ class ExploreTab(ttk.Frame):
         """Draws the robot and the camera image from the stored corners."""
         if not self.explorer:
             return
+        self._schedule_trials()
         e = self.explorer
         (x, y, heading), seen = e.visible_tags(*self.position, math.radians(self.heading.get()))
         self._remove_robot()
@@ -165,3 +174,68 @@ class ExploreTab(ttk.Frame):
         self.info["text"] = (f"Robot at x = {x:.2f} m, y = {y:.2f} m, heading {math.degrees(heading):.0f}°.   "
                              f"Tags in view: {', '.join(map(str, seen)) or 'none'}.   {here}.")
         self.canvas.draw_idle()
+
+    # ---- simulated lookups
+
+    def _schedule_trials(self):
+        """Runs them once the robot stops moving, because they take a moment."""
+        self.close()
+        self.trial_job = self.after(200, self._show_trials)
+
+    def close(self):
+        if self.trial_job:
+            self.after_cancel(self.trial_job)
+            self.trial_job = None
+
+    def _show_trials(self):
+        self.trial_job = None
+        if not self.explorer:
+            return
+        ax, e = self.trials, self.explorer
+        ax.clear()
+        ax.set_axis_off()
+        title = self._draw_trials(ax, e)
+        ax.set_title(title, color=INK, fontsize=10, loc="left")
+        self.canvas.draw_idle()
+
+    def _draw_trials(self, ax, e) -> str:
+        """Returns the title: the result, or why there is none."""
+        noise = [parse_value(variable.get()) for variable in self.noise.values()]
+        if not all(isinstance(value, (int, float)) and value >= 0 for value in noise):
+            return "The noise values must be a number, 0 or more"
+        if self.warning["text"]:
+            return "No simulated lookups: the tables are outdated"
+        pose = (*self.position, math.radians(self.heading.get()))
+        seen = e.visible_tags(*pose)[1]
+        chosen = self.tag_choice.get()
+        if chosen != ALL_TAGS and int(chosen) not in seen:
+            return f"Tag {chosen} is not in view: nothing to look up"
+        if not seen:
+            return "No tags in view: nothing to look up"
+        tag_id = int(chosen) if chosen != ALL_TAGS else min(
+            seen, key=lambda i: math.dist(e.model.corners[i].mean(axis=0)[:2], pose[:2]))
+        result = e.simulate_lookups(tag_id, pose, TRIALS, noise[0], math.radians(noise[1]), math.radians(noise[2]),
+                                    self.use_gyro.get())
+        if not len(result.errors):
+            return f"Tag {tag_id}: no lookup gave a result"
+
+        ax.set_axis_on()
+        errors = result.errors[:, :2] * 100
+        style_axes(ax, "", "error in x (cm)", "error in y (cm)")
+        std = np.median(result.stds[:, :2], axis=0) * 100
+        reach = max(float(np.abs(errors).max()), 0.5)
+        if np.isfinite(std).all():
+            reach = max(reach, 2 * float(std.max()))
+            for size, label in ((1, "reported std dev, ×1 and ×2"), (2, None)):
+                ax.add_patch(Ellipse((0, 0), 2 * size * std[0], 2 * size * std[1], fill=False, edgecolor=INK, linewidth=1,
+                                     linestyle="-" if size == 1 else "--", label=label))
+        ax.axhline(0, color=FAINT, linewidth=1, zorder=0)
+        ax.axvline(0, color=FAINT, linewidth=1, zorder=0)
+        ax.plot(*errors.T, "o", color=BLUE, alpha=0.6, markeredgecolor="white", markeredgewidth=0.5, markersize=7,
+                label="one lookup")
+        ax.set_xlim(-2.4 * reach, 2.4 * reach)  # as wide as the camera image above it
+        ax.set_ylim(-1.15 * reach, 1.15 * reach)
+        ax.legend(loc="upper left", fontsize=8, frameon=False, labelcolor=MUTED)
+        missing = f", {result.failed} without a result" if result.failed else ""
+        median = float(np.median(np.hypot(*errors.T)))
+        return f"Tag {tag_id}: {TRIALS} simulated lookups, median error {median:.1f} cm{missing}"

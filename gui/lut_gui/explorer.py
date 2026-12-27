@@ -1,19 +1,31 @@
 """Reads what the Explore tab shows from the generated tables. No windows here."""
 import math
+from typing import NamedTuple
 
+import cv2
 import numpy as np
 
 from vector_vision import LookupTable
+from vector_vision.compare import CameraModel
 from vector_vision.extra_logic.config_loader import CameraConfig, Config
+
+
+class Trials(NamedTuple):
+    errors: np.ndarray  # (n, 3) estimated minus true x, y, heading
+    stds: np.ndarray  # (n, 3) reported standard deviations
+    failed: int  # lookups without a result
 
 
 class Explorer:
     def __init__(self, config: Config, camera: CameraConfig):
         self.camera = camera
-        self.tables = LookupTable.load(config.camera_dir(camera)).tables
+        self.model = CameraModel(config, camera)
+        self.table = LookupTable.load(config.camera_dir(camera))
+        self.tables = self.table.tables
         header = next(iter(self.tables.values())).header
         self.length, self.width = float(header["field_length"]), float(header["field_width"])
         self.step, self.n_theta = float(header["xy_resolution"]), int(header["n_theta"])
+        self.heading_window = max(math.radians(2), 2 * math.pi / self.n_theta)  # also finds entries on coarse grids
         self.shape = (math.ceil(self.length / self.step - 1e-9), math.ceil(self.width / self.step - 1e-9))
         # tag -> (stored tag, whether it's the partner on the other half of the field)
         self.source = {tag_id: (tag_id, False) for tag_id in self.tables}
@@ -67,3 +79,23 @@ class Explorer:
                 pixels = table.corners[entry] / table.header["corner_scale"] - table.header["corner_offset"]
                 seen[tag_id] = pixels.reshape(4, 2)
         return pose, seen
+
+    def simulate_lookups(self, tag_id: int, pose: tuple, count: int, corner_std: float, heading_std: float,
+                         tilt_std: float, use_gyro: bool = True, seed: int = 0) -> Trials:
+        """Looks up noisy views of a tag from the same pose. corner_std in pixels, the others in radians."""
+        rng = np.random.default_rng(seed)
+        errors, stds, failed = [], [], 0
+        for _ in range(count):
+            tilt = cv2.Rodrigues(np.append(rng.normal(0, 1, 2) * tilt_std, 0.0))[0]
+            noise, gyro = rng.normal(0, 1, (4, 2)) * corner_std, pose[2] + rng.normal() * heading_std
+            pixels = self.model.project(tag_id, pose, tilt)
+            result = None if pixels is None else self.table.lookup(
+                tag_id, pixels + noise, gyro if use_gyro else None, heading_window=self.heading_window,
+                # the fit needs some noise: at least the rounding of the stored corners
+                heading_std=max(heading_std, 1e-4), corner_std=max(corner_std, 0.01), tilt_std=tilt_std)
+            if result is None:
+                failed += 1
+                continue
+            errors.append([result.x - pose[0], result.y - pose[1], math.remainder(result.heading - pose[2], 2 * math.pi)])
+            stds.append([result.x_std, result.y_std, result.heading_std])
+        return Trials(np.array(errors).reshape(-1, 3), np.array(stds).reshape(-1, 3), failed)
