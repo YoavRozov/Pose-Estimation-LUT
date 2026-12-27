@@ -1,4 +1,6 @@
 # Pose-Estimation-LUT
+[![Tests](https://github.com/YoavRozov/Pose-Estimation-LUT/actions/workflows/tests.yml/badge.svg)](https://github.com/YoavRozov/Pose-Estimation-LUT/actions/workflows/tests.yml)
+
 This repository explores the idea of getting a pose estimation from an apriltag using a look up table that includes all possible positions of an FRC robot, instead of using the standard PnP solver. I want to prove the general idea is possible then compare it's accuracy and speed to the PnP solver.
 
 ## Generating tables for your robot
@@ -21,5 +23,6 @@ Each camera gets a folder with one `tag_<id>.lut` file per tag. The files can be
 
 ## Tests
 ```
+pip install -e "vector_vision[test]"
 pytest vector_vision/tests
 ```

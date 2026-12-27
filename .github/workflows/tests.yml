@@ -1,0 +1,53 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}   # oldest supported version
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.11"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: vector_vision/setup.py
+
+      - name: Install
+        run: pip install "./vector_vision[test]"
+
+      # The runners have no GPU, so Warp runs the kernels on the CPU
+      - name: Tests
+        run: pytest vector_vision/tests
+
+      # The tests use the checkout, so also run the installed command from another folder
+      - name: Generate coarse tables with the installed package
+        run: |
+          sed -e 's/xy_resolution: .*/xy_resolution: 0.5/' -e 's/theta_resolution_deg: .*/theta_resolution_deg: 10.0/' \
+              -e 's|output_dir: .*|output_dir: tables|' \
+              table_generator/config/configuration.yaml > "$RUNNER_TEMP/robot.yaml"
+          cd "$RUNNER_TEMP"
+          vector-vision generate robot.yaml --yes
+          test "$(ls tables/front/*.lut | wc -l)" -eq 16
